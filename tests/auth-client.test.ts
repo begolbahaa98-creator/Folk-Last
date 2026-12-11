@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { extractCallableError, getOrCreateAnonymousDeviceId } from '../src/lib/firebase';
+import { extractCallableError, getOrCreateAnonymousDeviceId } from '../src/lib/api';
 
 describe('Stage 4 client auth helpers & static security invariants', () => {
   it('parses callable errors including normalized code and lockout retryAfterSeconds', () => {
@@ -79,8 +79,16 @@ describe('Stage 4 client auth helpers & static security invariants', () => {
         rel === path.join('pages', 'AdminShellPage.tsx') ||
         rel === path.join('pages', 'AdminLoginView.tsx');
 
+      const isSessionAuthProvider = rel === path.join('features', 'auth', 'TeamSessionContext.tsx');
+
       if (!isRoutingOrGuard && !isInternalAdminModule) {
-        expect(content, `${rel} must not link to /admin`).not.toContain('/admin');
+        if (isSessionAuthProvider) {
+          expect(content, `${rel} must not contain UI links to /admin`).not.toMatch(
+            /['"`]\/admin(?:['"`/?#]|$)/,
+          );
+        } else {
+          expect(content, `${rel} must not link to /admin`).not.toContain('/admin');
+        }
       } else if (!isRoutingOrGuard) {
         expect(content, `${rel} must not contain route links to /admin`).not.toMatch(
           /(to|href)=["']\/admin/,

@@ -1,5 +1,4 @@
-import type { Timestamp } from 'firebase/firestore';
-import type { LedgerEntryType, OrderStatus } from '../../types/firestore';
+import type { LedgerEntryType, OrderStatus, TimestampValue } from '../../types/models';
 
 export function getOrderStatusMeta(status: OrderStatus): {
   label: string;
@@ -51,18 +50,36 @@ export function getLedgerTypeLabel(type: LedgerEntryType): string {
   }
 }
 
-export function formatArabicTimestamp(ts: Timestamp | null | undefined): string {
-  if (!ts || typeof ts.toDate !== 'function') {
+export function formatArabicTimestamp(
+  ts: TimestampValue | Date | { toDate?: () => Date } | null | undefined,
+): string {
+  if (ts === null || ts === undefined) {
     return 'الآن';
   }
+
+  let date: Date;
+  if (ts instanceof Date) {
+    date = ts;
+  } else if (typeof ts === 'string' || typeof ts === 'number') {
+    date = new Date(ts);
+  } else if (typeof ts === 'object' && typeof ts.toDate === 'function') {
+    date = ts.toDate();
+  } else {
+    return 'الآن';
+  }
+
+  if (Number.isNaN(date.getTime())) {
+    return 'الآن';
+  }
+
   try {
     return new Intl.DateTimeFormat('ar-EG', {
       month: 'short',
       day: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-    }).format(ts.toDate());
+    }).format(date);
   } catch {
-    return ts.toDate().toLocaleString();
+    return date.toLocaleString();
   }
 }

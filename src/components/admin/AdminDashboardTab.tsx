@@ -4,7 +4,7 @@ import {
   formatAdminCallableError,
   type SetStoreOpenPayload,
 } from '../../features/admin/adminClient';
-import type { OrderDoc, ProductDoc, SettingsDoc, TeamDoc } from '../../types/firestore';
+import type { OrderDoc, ProductDoc, SettingsDoc, TeamDoc } from '../../types/models';
 import {
   CheckIcon,
   CoinIcon,

@@ -1,12 +1,4 @@
-/**
- * Read budget:
- * - First load right after checkout: 0 Firestore reads (renders passed navigation confirmation payload).
- * - Page refresh / direct link: 1 Firestore point read on `orders/{orderId}`.
- * - Never triggers `placeOrder` on load or refresh.
- */
-
 import { motion, useReducedMotion } from 'framer-motion';
-import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Layout } from '../app/Layout';
@@ -17,9 +9,9 @@ import { useTeamSession } from '../features/auth/TeamSessionContext';
 import { getOrderStatusMeta } from '../features/orders/orderDisplay';
 import type { PlaceOrderResponse } from '../features/orders/placeOrderClient';
 import { useStore } from '../features/store/StoreContext';
-import { getFirebaseDb } from '../lib/firebase';
+import { apiRequest } from '../lib/api';
 import { ARK_EASE } from '../lib/motion';
-import { COLLECTIONS, type OrderDoc, type OrderStatus } from '../types/firestore';
+import type { OrderDoc, OrderStatus } from '../types/models';
 
 interface ConfirmationLocationState {
   confirmedOrder?: PlaceOrderResponse;
@@ -54,25 +46,24 @@ export function OrderConfirmationPage() {
     }
 
     let active = true;
-    const db = getFirebaseDb();
 
-    void getDoc(doc(db, COLLECTIONS.ORDERS, orderId))
-      .then((snap) => {
+    void apiRequest<OrderDoc>(`/api/orders/${encodeURIComponent(orderId)}`)
+      .then((data) => {
         if (!active) return;
-        if (!snap.exists()) {
-          setNotFound(true);
-          setLoadedOrderId(orderId);
-          return;
-        }
-        const data = snap.data() as OrderDoc;
+        const parsedCreated =
+          typeof data.createdAt === 'number'
+            ? data.createdAt
+            : data.createdAt
+              ? new Date(data.createdAt).getTime()
+              : Date.now();
         setFetchedOrder({
-          orderId: snap.id,
+          orderId: data.id,
           orderNumber: data.orderNumber,
           items: Array.isArray(data.items) ? data.items : [],
           total: data.total,
           status: data.status,
           newBalance: teamBalanceRef.current,
-          createdAtMs: data.createdAt ? data.createdAt.toMillis() : Date.now(),
+          createdAtMs: Number.isFinite(parsedCreated) ? parsedCreated : Date.now(),
           replayed: true,
         });
         setLoadedOrderId(orderId);

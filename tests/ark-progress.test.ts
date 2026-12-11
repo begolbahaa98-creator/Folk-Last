@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { computeArkLevel } from '../functions/src/lib/arkProgress';
+import { computeArkLevel } from '../server/lib/arkProgress.ts';
 import {
   ARK_LAYERS,
   ARK_TOTAL_LAYERS,

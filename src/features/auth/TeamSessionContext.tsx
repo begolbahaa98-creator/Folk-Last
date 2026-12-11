@@ -1,13 +1,4 @@
 import {
-  getIdTokenResult,
-  onAuthStateChanged,
-  signInWithCustomToken,
-  signInWithEmailAndPassword,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import { doc, onSnapshot, type Unsubscribe } from 'firebase/firestore';
-import {
   createContext,
   useCallback,
   useContext,
@@ -17,21 +8,15 @@ import {
   type ReactNode,
 } from 'react';
 import {
-  callCloudFunction,
+  ApiClientError,
+  apiRequest,
   extractCallableError,
-  getFirebaseAuth,
-  getFirebaseDb,
   getOrCreateAnonymousDeviceId,
-} from '../../lib/firebase';
-import { COLLECTIONS, type TeamDoc } from '../../types/firestore';
+  setInMemorySessionToken,
+  subscribeServerEvents,
+} from '../../lib/api';
+import type { TeamDoc } from '../../types/models';
 import { clearAllCheckoutIdempotencyKeys } from '../orders/checkoutIdempotency';
-
-/**
- * Read budget documentation (single always-on listener per device):
- * - First load: 1 Firestore read for `teams/{teamId}` once authenticated as a team.
- * - Per update: 1 read only when server writes change `teams/{teamId}` (e.g. balance or active flag).
- * - Anonymous or admin sessions attach 0 Firestore listeners in this context.
- */
 
 export type SessionStatus = 'loading' | 'anonymous' | 'team' | 'admin';
 
@@ -45,9 +30,21 @@ export type LoginAttemptOutcome =
     };
 
 interface LoginWithTeamCodeResponse {
-  customToken: string;
+  sessionToken: string;
   teamId: string;
   teamName: string;
+  team: TeamDoc | null;
+}
+
+interface SessionDiscoveryResponse {
+  databaseConfigured: boolean;
+  neonProjectId: string;
+  neonOrgId: string;
+  status: 'anonymous' | 'team' | 'admin';
+  teamId: string | null;
+  team: TeamDoc | null;
+  email: string | null;
+  notice?: string;
 }
 
 export type AdminLoginOutcome =
@@ -59,14 +56,19 @@ export type AdminLoginOutcome =
 
 interface TeamSessionContextValue {
   status: SessionStatus;
-  user: User | null;
+  adminEmail: string | null;
+  databaseConfigured: boolean;
+  neonProjectId: string;
+  neonOrgId: string;
   teamId: string | null;
   team: TeamDoc | null;
   isOffline: boolean;
   sessionNotice: string | null;
   clearSessionNotice: () => void;
+  refreshTeamProfile: () => Promise<void>;
   loginWithCode: (code: string) => Promise<LoginAttemptOutcome>;
   loginAsAdmin: (email: string, password: string) => Promise<AdminLoginOutcome>;
+  bootstrapAdmin: (email: string, password: string) => Promise<AdminLoginOutcome>;
   logout: () => Promise<void>;
 }
 
@@ -74,7 +76,10 @@ const TeamSessionContext = createContext<TeamSessionContextValue | null>(null);
 
 export function TeamSessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>('loading');
-  const [user, setUser] = useState<User | null>(null);
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [databaseConfigured, setDatabaseConfigured] = useState<boolean>(true);
+  const [neonProjectId, setNeonProjectId] = useState<string>('dawn-tree-79096730');
+  const [neonOrgId, setNeonOrgId] = useState<string>('org-frosty-queen-96544898');
   const [teamId, setTeamId] = useState<string | null>(null);
   const [team, setTeam] = useState<TeamDoc | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
@@ -94,105 +99,108 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // Hydrate initial session from HttpOnly cookie via /api/auth/session
   useEffect(() => {
-    const auth = getFirebaseAuth();
-    const db = getFirebaseDb();
     let mounted = true;
-    let unsubscribeTeamDoc: Unsubscribe | null = null;
-
-    const cleanupTeamListener = () => {
-      if (unsubscribeTeamDoc) {
-        unsubscribeTeamDoc();
-        unsubscribeTeamDoc = null;
-      }
-    };
-
-    const unsubscribeAuth = onAuthStateChanged(auth, async (nextUser) => {
-      cleanupTeamListener();
-      if (!mounted) return;
-
-      if (!nextUser) {
-        setUser(null);
-        setTeamId(null);
-        setTeam(null);
-        setStatus('anonymous');
-        return;
-      }
-
-      try {
-        const tokenResult = await getIdTokenResult(nextUser);
+    void apiRequest<SessionDiscoveryResponse>('/api/auth/session')
+      .then((data) => {
         if (!mounted) return;
+        setDatabaseConfigured(data.databaseConfigured !== false);
+        if (data.neonProjectId) setNeonProjectId(data.neonProjectId);
+        if (data.neonOrgId) setNeonOrgId(data.neonOrgId);
 
-        const role = tokenResult.claims.role;
-        if (role === 'admin') {
-          setUser(nextUser);
+        if (data.notice) {
+          setSessionNotice(data.notice);
+        }
+
+        if (data.status === 'admin') {
+          setAdminEmail(data.email ?? 'admin');
           setTeamId(null);
           setTeam(null);
           setStatus('admin');
           return;
         }
 
-        if (role === 'team' && typeof tokenResult.claims.teamId === 'string') {
-          const resolvedTeamId = tokenResult.claims.teamId;
-          setUser(nextUser);
-          setTeamId(resolvedTeamId);
-          setTeam(null);
+        if (data.status === 'team' && data.teamId && data.team) {
+          setAdminEmail(null);
+          setTeamId(data.teamId);
+          setTeam(data.team);
           setStatus('team');
-
-          // Single always-on listener per team device (shared through this context)
-          const teamDocRef = doc(db, COLLECTIONS.TEAMS, resolvedTeamId);
-          unsubscribeTeamDoc = onSnapshot(
-            teamDocRef,
-            (snapshot) => {
-              if (!mounted) return;
-              if (!snapshot.exists()) {
-                setSessionNotice('تعذر العثور على بيانات الفريق. تم تسجيل الخروج.');
-                void signOut(auth);
-                return;
-              }
-              const data = snapshot.data() as TeamDoc;
-              if (data.active !== true) {
-                setSessionNotice('تم إيقاف تفعيل حساب الفريق من قبل المشرف.');
-                void signOut(auth);
-                return;
-              }
-              setTeam({
-                ...data,
-                id: snapshot.id,
-              });
-            },
-            (error) => {
-              if (!mounted) return;
-              if (error.code === 'permission-denied') {
-                setSessionNotice('انتهت صلاحية جلسة الفريق. يرجى إعادة الدخول.');
-                void signOut(auth);
-              }
-            },
-          );
           return;
         }
 
-        // Signed-in account has neither valid role claim
-        setUser(null);
+        setAdminEmail(null);
         setTeamId(null);
         setTeam(null);
         setStatus('anonymous');
-        await signOut(auth);
-      } catch {
+      })
+      .catch(() => {
         if (!mounted) return;
-        setUser(null);
+        setAdminEmail(null);
         setTeamId(null);
         setTeam(null);
         setStatus('anonymous');
-      }
-    });
+      });
 
     return () => {
       mounted = false;
-      cleanupTeamListener();
-      unsubscribeAuth();
     };
   }, []);
+
+  const refreshTeamProfile = useCallback(async () => {
+    try {
+      const nextTeam = await apiRequest<TeamDoc>('/api/team/me');
+      setTeam(nextTeam);
+    } catch (error) {
+      if (
+        error instanceof ApiClientError &&
+        (error.code === 'permission-denied' || error.code === 'unauthenticated')
+      ) {
+        setInMemorySessionToken(null);
+        setTeamId(null);
+        setTeam(null);
+        setStatus('anonymous');
+        setSessionNotice(
+          error.message || 'انتهت صلاحية جلسة الفريق. يرجى إعادة تسجيل الدخول.',
+        );
+      }
+    }
+  }, []);
+
+  // Live team balance & activation updates via SSE + low-overhead 15s visible-tab fallback
+  useEffect(() => {
+    if (status !== 'team' || !teamId) {
+      return;
+    }
+
+    const unsubscribeSse = subscribeServerEvents({
+      onTeamUpdated: () => {
+        void refreshTeamProfile();
+      },
+    });
+
+    const handleVisibilityOrFocus = () => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void refreshTeamProfile();
+      }
+    };
+
+    const pollId = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void refreshTeamProfile();
+      }
+    }, 15_000);
+
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    return () => {
+      unsubscribeSse();
+      window.clearInterval(pollId);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+    };
+  }, [status, teamId, refreshTeamProfile]);
 
   const clearSessionNotice = useCallback(() => {
     setSessionNotice(null);
@@ -218,16 +226,25 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
 
     try {
       setSessionNotice(null);
-      const response = await callCloudFunction<
-        { code: string; deviceId: string },
-        LoginWithTeamCodeResponse
-      >('loginWithTeamCode', {
-        code: trimmed,
-        deviceId: getOrCreateAnonymousDeviceId(),
+      const response = await apiRequest<LoginWithTeamCodeResponse>('/api/auth/team-login', {
+        method: 'POST',
+        body: {
+          code: trimmed,
+          deviceId: getOrCreateAnonymousDeviceId(),
+        },
       });
 
-      const auth = getFirebaseAuth();
-      await signInWithCustomToken(auth, response.customToken);
+      setInMemorySessionToken(response.sessionToken);
+      setAdminEmail(null);
+      setTeamId(response.teamId);
+      setTeam(response.team);
+      setStatus('team');
+
+      if (!response.team) {
+        void apiRequest<TeamDoc>('/api/team/me')
+          .then((profile) => setTeam(profile))
+          .catch(() => undefined);
+      }
 
       return {
         ok: true,
@@ -276,7 +293,7 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
       return {
         ok: false,
         kind: 'server_error',
-        message: 'حدث خطأ مؤقت في الخادم. يرجى المحاولة بعد قليل.',
+        message: parsed.message || 'حدث خطأ مؤقت في الخادم. يرجى المحاولة بعد قليل.',
       };
     }
   }, []);
@@ -300,53 +317,78 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
 
       try {
         setSessionNotice(null);
-        const auth = getFirebaseAuth();
-        const credential = await signInWithEmailAndPassword(auth, email, password);
-        const tokenResult = await getIdTokenResult(credential.user, true);
-        if (tokenResult.claims.role !== 'admin') {
-          await signOut(auth);
-          return {
-            ok: false,
-            message: 'هذا الحساب لا يملك صلاحية المشرف. تأكد من تشغيل سكريبت تفعيل الصلاحية.',
-          };
-        }
+        const res = await apiRequest<{ sessionToken: string; email: string }>(
+          '/api/auth/admin-login',
+          {
+            method: 'POST',
+            body: { email, password },
+          },
+        );
+        setInMemorySessionToken(res.sessionToken);
+        setTeamId(null);
+        setTeam(null);
+        setAdminEmail(res.email ?? email);
+        setStatus('admin');
         return {
           ok: true,
-          email: credential.user.email ?? email,
+          email: res.email ?? email,
         };
       } catch (error) {
         const parsed = extractCallableError(error);
-        const rawCode =
-          typeof error === 'object' && error !== null && 'code' in error
-            ? String((error as { code?: unknown }).code ?? '')
-            : parsed.code;
-
-        if (rawCode.includes('too-many-requests')) {
+        if (parsed.code === 'resource-exhausted') {
           return {
             ok: false,
             message: 'محاولات دخول متكررة بسرعة. يرجى الانتظار قليلاً ثم المحاولة.',
           };
         }
-        if (
-          rawCode.includes('invalid-credential') ||
-          rawCode.includes('wrong-password') ||
-          rawCode.includes('user-not-found') ||
-          rawCode.includes('invalid-email')
-        ) {
+        if (parsed.code === 'unavailable') {
           return {
             ok: false,
-            message: 'بيانات الدخول غير صحيحة.',
-          };
-        }
-        if (rawCode.includes('network-request-failed')) {
-          return {
-            ok: false,
-            message: 'تعذر الوصول إلى خادم المصادقة. تحقق من الاتصال بالإنترنت.',
+            message: 'تعذر الوصول إلى الخادم. تحقق من الاتصال بالإنترنت.',
           };
         }
         return {
           ok: false,
-          message: 'تعذر تسجيل الدخول حالياً. حاول مجدداً بعد قليل.',
+          message: parsed.message || 'بيانات الدخول غير صحيحة.',
+        };
+      }
+    },
+    [],
+  );
+
+  const bootstrapAdmin = useCallback(
+    async (rawEmail: string, password: string): Promise<AdminLoginOutcome> => {
+      const email = rawEmail.trim();
+      if (!email || password.length < 8) {
+        return {
+          ok: false,
+          message: 'أدخل بريداً إلكترونياً صالحاً وكلمة مرور من 8 أحرف على الأقل.',
+        };
+      }
+
+      try {
+        setSessionNotice(null);
+        const res = await apiRequest<{ sessionToken: string; email: string }>(
+          '/api/auth/admin-bootstrap',
+          {
+            method: 'POST',
+            body: { email, password },
+          },
+        );
+        setInMemorySessionToken(res.sessionToken);
+        setTeamId(null);
+        setTeam(null);
+        setAdminEmail(res.email ?? email);
+        setStatus('admin');
+        return {
+          ok: true,
+          email: res.email ?? email,
+        };
+      } catch (error) {
+        const parsed = extractCallableError(error);
+        return {
+          ok: false,
+          message: parsed.message || 'تعذر إنشاء حساب المشرف الأول.',
         };
       }
     },
@@ -354,35 +396,53 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
-    const auth = getFirebaseAuth();
     clearAllCheckoutIdempotencyKeys();
     setSessionNotice(null);
-    await signOut(auth);
+    try {
+      await apiRequest('/api/auth/logout', { method: 'POST' });
+    } catch {
+      // Clear local session regardless of network failure
+    }
+    setInMemorySessionToken(null);
+    setAdminEmail(null);
+    setTeamId(null);
+    setTeam(null);
+    setStatus('anonymous');
   }, []);
 
   const value = useMemo<TeamSessionContextValue>(
     () => ({
       status,
-      user,
+      adminEmail,
+      databaseConfigured,
+      neonProjectId,
+      neonOrgId,
       teamId,
       team,
       isOffline,
       sessionNotice,
       clearSessionNotice,
+      refreshTeamProfile,
       loginWithCode,
       loginAsAdmin,
+      bootstrapAdmin,
       logout,
     }),
     [
       status,
-      user,
+      adminEmail,
+      databaseConfigured,
+      neonProjectId,
+      neonOrgId,
       teamId,
       team,
       isOffline,
       sessionNotice,
       clearSessionNotice,
+      refreshTeamProfile,
       loginWithCode,
       loginAsAdmin,
+      bootstrapAdmin,
       logout,
     ],
   );

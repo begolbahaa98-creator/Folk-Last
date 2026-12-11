@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { UpsertProductSchema } from '../functions/src/lib/validators';
+import { UpsertProductSchema } from '../server/lib/validators.ts';
 import {
   clearAllCheckoutIdempotencyKeys,
   clearCheckoutIdempotencyKey,

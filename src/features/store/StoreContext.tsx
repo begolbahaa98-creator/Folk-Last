@@ -1,15 +1,4 @@
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-} from 'firebase/firestore';
-import {
   createContext,
   useCallback,
   useContext,
@@ -19,14 +8,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { getFirebaseApp, getFirebaseDb } from '../../lib/firebase';
+import { apiRequest, subscribeServerEvents } from '../../lib/api';
 import { sanitizeImageUrl } from '../../lib/safeUrl';
-import {
-  COLLECTIONS,
-  SETTINGS_DOC_ID,
-  type ArkProgressRule,
-  type SettingsDoc,
-} from '../../types/firestore';
+import type { ArkProgressRule, SettingsDoc } from '../../types/models';
 import { useTeamSession } from '../auth/TeamSessionContext';
 import {
   readCachedCatalog,
@@ -35,15 +19,8 @@ import {
   type FreshProductSnapshot,
 } from './catalogCache';
 
-/**
- * Read budget documentation (Quota Rules 1–6):
- * - Settings: 1 shared onSnapshot listener on `settings/global` per team session (1 initial read + updates only on admin edits).
- * - Catalog: 0 reads if `localStorage` matches `settings.catalogVersion`; otherwise 1 bounded query (`limit(100)`) per version change.
- * - Coarse stock: 1 bounded `inventory` read (`limit(100)`) on first session load + manual refresh with strict 30s cooldown.
- * - Targeted point reads (`getDoc` on product/inventory): only on Product Detail page open and Cart open/re-validate.
- */
-
 export const STOCK_REFRESH_COOLDOWN_SECONDS = 30;
+const STORE_CACHE_NAMESPACE = 'al-rally-neon';
 
 export interface StoreSettingsState {
   storeOpen: boolean;
@@ -82,32 +59,31 @@ interface StoreContextValue {
 
 const StoreContext = createContext<StoreContextValue | null>(null);
 
-function mapDocToCatalogProduct(id: string, data: Record<string, unknown>): CatalogProduct {
+function normalizeCatalogProduct(raw: Record<string, unknown>): CatalogProduct {
   return {
-    id,
-    name: typeof data.name === 'string' ? data.name : '',
-    description: typeof data.description === 'string' ? data.description : '',
+    id: typeof raw.id === 'string' ? raw.id : '',
+    name: typeof raw.name === 'string' ? raw.name : '',
+    description: typeof raw.description === 'string' ? raw.description : '',
     category:
-      data.category === 'ropes' ||
-      data.category === 'poles' ||
-      data.category === 'tools' ||
-      data.category === 'hardware' ||
-      data.category === 'other'
-        ? data.category
+      raw.category === 'ropes' ||
+      raw.category === 'poles' ||
+      raw.category === 'tools' ||
+      raw.category === 'hardware' ||
+      raw.category === 'other'
+        ? raw.category
         : 'other',
-    price:
-      typeof data.price === 'number' && Number.isFinite(data.price) ? Math.round(data.price) : 0,
+    price: typeof raw.price === 'number' && Number.isFinite(raw.price) ? Math.round(raw.price) : 0,
     maxPerOrder:
-      typeof data.maxPerOrder === 'number' && Number.isFinite(data.maxPerOrder)
-        ? Math.max(1, Math.floor(data.maxPerOrder))
+      typeof raw.maxPerOrder === 'number' && Number.isFinite(raw.maxPerOrder)
+        ? Math.max(1, Math.floor(raw.maxPerOrder))
         : 1,
-    active: data.active === true,
+    active: raw.active === true,
     sortOrder:
-      typeof data.sortOrder === 'number' && Number.isFinite(data.sortOrder)
-        ? Math.floor(data.sortOrder)
+      typeof raw.sortOrder === 'number' && Number.isFinite(raw.sortOrder)
+        ? Math.floor(raw.sortOrder)
         : 999,
-    imageKey: typeof data.imageKey === 'string' ? data.imageKey : 'default',
-    imageUrl: typeof data.imageUrl === 'string' ? sanitizeImageUrl(data.imageUrl) : null,
+    imageKey: typeof raw.imageKey === 'string' ? raw.imageKey : 'default',
+    imageUrl: typeof raw.imageUrl === 'string' ? sanitizeImageUrl(raw.imageUrl) : null,
   };
 }
 
@@ -140,7 +116,6 @@ function StoreSessionProvider({
     stockByProductIdRef.current = stockByProductId;
   }, [stockByProductId]);
 
-  // Countdown tick for manual stock refresh 30-second cooldown
   useEffect(() => {
     if (stockRefreshCooldownSeconds <= 0) return;
     const intervalId = window.setInterval(() => {
@@ -149,23 +124,19 @@ function StoreSessionProvider({
     return () => window.clearInterval(intervalId);
   }, [stockRefreshCooldownSeconds]);
 
-  // Listen only to settings/global and load catalog cleanly inside the external listener callback
   useEffect(() => {
     if (!isTeamAuthenticated) {
       return;
     }
 
-    const db = getFirebaseDb();
-    const projectId = getFirebaseApp().options.projectId || 'al-rally';
     let mounted = true;
-    const settingsRef = doc(db, COLLECTIONS.SETTINGS, SETTINGS_DOC_ID);
 
     const syncCatalogForVersion = (targetVersion: number) => {
       if (loadedCatalogVersionRef.current === targetVersion) {
         return;
       }
 
-      const cached = readCachedCatalog(projectId, targetVersion);
+      const cached = readCachedCatalog(STORE_CACHE_NAMESPACE, targetVersion);
       if (cached && cached.length > 0) {
         loadedCatalogVersionRef.current = targetVersion;
         setProducts(cached);
@@ -176,23 +147,15 @@ function StoreSessionProvider({
 
       setIsCatalogLoading(true);
       setCatalogError(null);
-      const productsQuery = query(
-        collection(db, COLLECTIONS.PRODUCTS),
-        where('active', '==', true),
-        orderBy('sortOrder', 'asc'),
-        limit(100),
-      );
 
-      void getDocs(productsQuery)
-        .then((snapshot) => {
+      void apiRequest<{ products: Array<Record<string, unknown>> }>('/api/store/products')
+        .then((res) => {
           if (!mounted) return;
-          const nextProducts = snapshot.docs.map((itemDoc) =>
-            mapDocToCatalogProduct(itemDoc.id, itemDoc.data() as Record<string, unknown>),
-          );
+          const nextProducts = (res.products ?? []).map(normalizeCatalogProduct);
           loadedCatalogVersionRef.current = targetVersion;
           setProducts(nextProducts);
           if (nextProducts.length > 0) {
-            writeCachedCatalog(projectId, targetVersion, nextProducts);
+            writeCachedCatalog(STORE_CACHE_NAMESPACE, targetVersion, nextProducts);
           }
           setIsCatalogLoading(false);
         })
@@ -203,72 +166,72 @@ function StoreSessionProvider({
         });
     };
 
-    const unsubscribe = onSnapshot(
-      settingsRef,
-      (snapshot) => {
-        if (!mounted) return;
-        if (!snapshot.exists()) {
-          setSettings(DEFAULT_STORE_SETTINGS);
+    const fetchSettings = () => {
+      void apiRequest<Partial<SettingsDoc>>('/api/store/settings')
+        .then((raw) => {
+          if (!mounted) return;
+          const nextVersion =
+            typeof raw.catalogVersion === 'number' && Number.isFinite(raw.catalogVersion)
+              ? Math.floor(raw.catalogVersion)
+              : 1;
+
+          const rawRule = raw.arkProgressRule;
+          const parsedMissionsPerLayer =
+            typeof rawRule?.missionsPerLayer === 'number' &&
+            Number.isInteger(rawRule.missionsPerLayer) &&
+            rawRule.missionsPerLayer >= 1
+              ? rawRule.missionsPerLayer
+              : DEFAULT_STORE_SETTINGS.arkProgressRule.missionsPerLayer;
+          const parsedIncludePurchases =
+            typeof rawRule?.includePurchases === 'boolean'
+              ? rawRule.includePurchases
+              : DEFAULT_STORE_SETTINGS.arkProgressRule.includePurchases;
+
+          setSettings({
+            storeOpen: raw.storeOpen !== false,
+            eventName:
+              typeof raw.eventName === 'string' && raw.eventName.trim()
+                ? raw.eventName
+                : DEFAULT_STORE_SETTINGS.eventName,
+            handoutPointText:
+              typeof raw.handoutPointText === 'string' && raw.handoutPointText.trim()
+                ? raw.handoutPointText
+                : DEFAULT_STORE_SETTINGS.handoutPointText,
+            catalogVersion: nextVersion,
+            leaderboardEnabled: raw.leaderboardEnabled !== false,
+            arkProgressRule: {
+              missionsPerLayer: parsedMissionsPerLayer,
+              includePurchases: parsedIncludePurchases,
+            },
+          });
+          syncCatalogForVersion(nextVersion);
+        })
+        .catch(() => {
+          if (!mounted) return;
           syncCatalogForVersion(DEFAULT_STORE_SETTINGS.catalogVersion);
-          return;
-        }
-        const raw = snapshot.data() as Partial<SettingsDoc>;
-        const nextVersion =
-          typeof raw.catalogVersion === 'number' && Number.isFinite(raw.catalogVersion)
-            ? Math.floor(raw.catalogVersion)
-            : 1;
-
-        const rawRule = raw.arkProgressRule;
-        const parsedMissionsPerLayer =
-          typeof rawRule?.missionsPerLayer === 'number' &&
-          Number.isInteger(rawRule.missionsPerLayer) &&
-          rawRule.missionsPerLayer >= 1
-            ? rawRule.missionsPerLayer
-            : DEFAULT_STORE_SETTINGS.arkProgressRule.missionsPerLayer;
-        const parsedIncludePurchases =
-          typeof rawRule?.includePurchases === 'boolean'
-            ? rawRule.includePurchases
-            : DEFAULT_STORE_SETTINGS.arkProgressRule.includePurchases;
-
-        setSettings({
-          storeOpen: raw.storeOpen !== false,
-          eventName:
-            typeof raw.eventName === 'string' && raw.eventName.trim()
-              ? raw.eventName
-              : DEFAULT_STORE_SETTINGS.eventName,
-          handoutPointText:
-            typeof raw.handoutPointText === 'string' && raw.handoutPointText.trim()
-              ? raw.handoutPointText
-              : DEFAULT_STORE_SETTINGS.handoutPointText,
-          catalogVersion: nextVersion,
-          leaderboardEnabled: raw.leaderboardEnabled !== false,
-          arkProgressRule: {
-            missionsPerLayer: parsedMissionsPerLayer,
-            includePurchases: parsedIncludePurchases,
-          },
         });
-        syncCatalogForVersion(nextVersion);
+    };
+
+    fetchSettings();
+    const unsubscribeSse = subscribeServerEvents({
+      onSettingsUpdated: () => {
+        fetchSettings();
       },
-      () => {
-        if (!mounted) return;
-        syncCatalogForVersion(DEFAULT_STORE_SETTINGS.catalogVersion);
-      },
-    );
+    });
 
     return () => {
       mounted = false;
-      unsubscribe();
+      unsubscribeSse();
     };
   }, [isTeamAuthenticated]);
 
   const executeCoarseInventoryRead = useCallback(async () => {
-    const db = getFirebaseDb();
-    const inventoryQuery = query(collection(db, COLLECTIONS.INVENTORY), limit(100));
-    const snapshot = await getDocs(inventoryQuery);
+    const res = await apiRequest<{ stockByProductId: Record<string, number> }>(
+      '/api/store/inventory',
+    );
     const nextStock: Record<string, number> = {};
-    for (const invDoc of snapshot.docs) {
-      const stockVal = invDoc.get('stock');
-      nextStock[invDoc.id] =
+    for (const [productId, stockVal] of Object.entries(res.stockByProductId ?? {})) {
+      nextStock[productId] =
         typeof stockVal === 'number' && Number.isFinite(stockVal)
           ? Math.max(0, Math.floor(stockVal))
           : 0;
@@ -277,7 +240,6 @@ function StoreSessionProvider({
     setLastStockRefreshAt(Date.now());
   }, []);
 
-  // Load coarse stock once per session when authenticated
   useEffect(() => {
     if (!isTeamAuthenticated || initialStockLoadedRef.current) return;
     initialStockLoadedRef.current = true;
@@ -304,46 +266,34 @@ function StoreSessionProvider({
 
   const fetchProductExact = useCallback(
     async (productId: string): Promise<FreshProductSnapshot | null> => {
-      const db = getFirebaseDb();
-      let resolvedProduct: CatalogProduct | null =
+      const cachedProduct: CatalogProduct | null =
         productsRef.current.find((item) => item.id === productId) ?? null;
 
       try {
-        const [prodSnap, invSnap] = await Promise.all([
-          resolvedProduct
-            ? Promise.resolve(null)
-            : getDoc(doc(db, COLLECTIONS.PRODUCTS, productId)).catch(() => null),
-          getDoc(doc(db, COLLECTIONS.INVENTORY, productId)).catch(() => null),
-        ]);
+        const res = await apiRequest<{
+          product: Record<string, unknown> | null;
+          stock: number;
+        }>(`/api/store/products/${encodeURIComponent(productId)}`);
 
-        if (!resolvedProduct && prodSnap && prodSnap.exists()) {
-          resolvedProduct = mapDocToCatalogProduct(
-            prodSnap.id,
-            prodSnap.data() as Record<string, unknown>,
-          );
-        }
-
-        const stockRaw = invSnap && invSnap.exists() ? invSnap.get('stock') : undefined;
+        const resolvedProduct = res.product ? normalizeCatalogProduct(res.product) : cachedProduct;
         const stock =
-          typeof stockRaw === 'number' && Number.isFinite(stockRaw)
-            ? Math.max(0, Math.floor(stockRaw))
+          typeof res.stock === 'number' && Number.isFinite(res.stock)
+            ? Math.max(0, Math.floor(res.stock))
             : (stockByProductIdRef.current[productId] ?? 0);
 
-        if (invSnap && invSnap.exists()) {
-          setStockByProductId((prev) => ({
-            ...prev,
-            [productId]: stock,
-          }));
-        }
+        setStockByProductId((prev) => ({
+          ...prev,
+          [productId]: stock,
+        }));
 
         return {
           product: resolvedProduct,
           stock,
         };
       } catch {
-        return resolvedProduct
+        return cachedProduct
           ? {
-              product: resolvedProduct,
+              product: cachedProduct,
               stock: stockByProductIdRef.current[productId] ?? 0,
             }
           : null;
@@ -357,59 +307,44 @@ function StoreSessionProvider({
       const uniqueIds = Array.from(new Set(productIds)).slice(0, 25);
       if (uniqueIds.length === 0) return {};
 
-      const db = getFirebaseDb();
-      const entries = await Promise.all(
-        uniqueIds.map(async (id): Promise<[string, FreshProductSnapshot] | null> => {
-          try {
-            const [prodSnap, invSnap] = await Promise.all([
-              getDoc(doc(db, COLLECTIONS.PRODUCTS, id)).catch((err: { code?: string }) => {
-                // In Firestore Rules, inactive products return permission-denied on get()
-                if (err?.code === 'permission-denied') return 'deactivated' as const;
-                throw err;
-              }),
-              getDoc(doc(db, COLLECTIONS.INVENTORY, id)),
-            ]);
+      try {
+        const res = await apiRequest<{
+          items: Record<string, { product: Record<string, unknown> | null; stock: number }>;
+        }>('/api/store/products/batch', {
+          method: 'POST',
+          body: { productIds: uniqueIds },
+        });
 
-            if (prodSnap === 'deactivated' || !prodSnap.exists()) {
-              return [id, { product: null, stock: 0 }];
-            }
+        const result: Record<string, FreshProductSnapshot> = {};
+        const stockPatch: Record<string, number> = {};
 
-            const freshProduct = mapDocToCatalogProduct(
-              prodSnap.id,
-              prodSnap.data() as Record<string, unknown>,
-            );
-            const stockRaw = invSnap.exists() ? invSnap.get('stock') : 0;
-            const stock =
-              typeof stockRaw === 'number' && Number.isFinite(stockRaw)
-                ? Math.max(0, Math.floor(stockRaw))
-                : 0;
-
-            return [id, { product: freshProduct, stock }];
-          } catch {
-            // Network/transient error: omit so re-validation preserves cart item safely
-            return null;
+        for (const id of uniqueIds) {
+          const entry = res.items?.[id];
+          if (!entry || !entry.product) {
+            result[id] = { product: null, stock: 0 };
+            stockPatch[id] = 0;
+            continue;
           }
-        }),
-      );
+          const normalized = normalizeCatalogProduct(entry.product);
+          const stock =
+            typeof entry.stock === 'number' && Number.isFinite(entry.stock)
+              ? Math.max(0, Math.floor(entry.stock))
+              : 0;
+          result[id] = { product: normalized, stock };
+          stockPatch[id] = stock;
+        }
 
-      const result: Record<string, FreshProductSnapshot> = {};
-      const stockPatch: Record<string, number> = {};
+        if (Object.keys(stockPatch).length > 0) {
+          setStockByProductId((prev) => ({
+            ...prev,
+            ...stockPatch,
+          }));
+        }
 
-      for (const entry of entries) {
-        if (!entry) continue;
-        const [id, snapshot] = entry;
-        result[id] = snapshot;
-        stockPatch[id] = snapshot.stock;
+        return result;
+      } catch {
+        return {};
       }
-
-      if (Object.keys(stockPatch).length > 0) {
-        setStockByProductId((prev) => ({
-          ...prev,
-          ...stockPatch,
-        }));
-      }
-
-      return result;
     },
     [],
   );

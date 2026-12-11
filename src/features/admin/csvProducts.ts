@@ -1,5 +1,5 @@
 import { sanitizeImageUrl } from '../../lib/safeUrl';
-import type { ProductCategory } from '../../types/firestore';
+import type { ProductCategory } from '../../types/models';
 import type { BulkImportProductPayload } from './adminClient';
 
 export interface CsvParseResult {

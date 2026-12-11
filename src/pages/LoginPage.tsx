@@ -1,9 +1,3 @@
-/**
- * Read budget:
- * - First load: 0 Firestore reads (renders public cinematic login scene only).
- * - Per interaction: 0 client Firestore reads (invokes loginWithTeamCode Cloud Function on submit).
- */
-
 import { motion, useReducedMotion } from 'framer-motion';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
@@ -24,7 +18,15 @@ function formatCountdown(totalSeconds: number): string {
 export function LoginPage() {
   const navigate = useNavigate();
   const prefersReducedMotion = useReducedMotion();
-  const { status, isOffline, sessionNotice, clearSessionNotice, loginWithCode } = useTeamSession();
+  const {
+    status,
+    databaseConfigured,
+    neonProjectId,
+    isOffline,
+    sessionNotice,
+    clearSessionNotice,
+    loginWithCode,
+  } = useTeamSession();
 
   const [code, setCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -61,11 +63,12 @@ export function LoginPage() {
   }
 
   const isLockedOut = lockoutSeconds > 0;
-  const isDisabled = isSubmitting || isSurging || isLockedOut || !code.trim();
+  const isDisabled =
+    !databaseConfigured || isSubmitting || isSurging || isLockedOut || !code.trim();
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isSubmitting || isSurging || isLockedOut) return;
+    if (!databaseConfigured || isSubmitting || isSurging || isLockedOut) return;
 
     clearSessionNotice();
     setErrorMessage(null);
@@ -147,6 +150,23 @@ export function LoginPage() {
                 </p>
               </div>
 
+              {status !== 'loading' && !databaseConfigured && (
+                <div
+                  role="status"
+                  className="rounded-[var(--radius-md)] border border-[rgba(201,154,62,0.45)] bg-[var(--color-warning-bg)] px-3.5 py-2.5 text-center text-xs leading-relaxed font-medium text-[var(--color-warning)]"
+                >
+                  بانتظار ربط قاعدة بيانات Neon: أضف{' '}
+                  <span dir="ltr" className="font-mono font-bold">
+                    DATABASE_URL
+                  </span>{' '}
+                  للمشروع{' '}
+                  <span dir="ltr" className="font-mono font-bold">
+                    {neonProjectId}
+                  </span>{' '}
+                  من إعدادات الأسرار في المنصة.
+                </div>
+              )}
+
               {isOffline && (
                 <div
                   role="status"
@@ -193,7 +213,7 @@ export function LoginPage() {
                   dir="ltr"
                   placeholder="XXXX-XXXX-XXXX-XXXX"
                   value={code}
-                  disabled={isSubmitting || isSurging || isLockedOut}
+                  disabled={!databaseConfigured || isSubmitting || isSurging || isLockedOut}
                   onChange={(event) => {
                     setCode(event.target.value);
                     if (errorMessage) setErrorMessage(null);

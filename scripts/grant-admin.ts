@@ -1,13 +1,17 @@
 import 'dotenv/config';
-import { getAdminAuth } from '../functions/src/firebase.js';
+import { randomUUID } from 'node:crypto';
+import { closePool, ensureSchemaAndSeed } from '../server/db.ts';
+import { hashPassword } from '../server/lib/session.ts';
 
 interface ParsedArgs {
   email: string | null;
+  password: string | null;
   revoke: boolean;
 }
 
 function parseCliArgs(argv: string[]): ParsedArgs {
   let email: string | null = process.env.ADMIN_EMAIL?.trim() || null;
+  let password: string | null = process.env.ADMIN_PASSWORD?.trim() || null;
   let revoke = false;
 
   for (const arg of argv) {
@@ -15,66 +19,70 @@ function parseCliArgs(argv: string[]): ParsedArgs {
       revoke = true;
     } else if (arg.startsWith('--email=')) {
       email = arg.slice('--email='.length).trim();
+    } else if (arg.startsWith('--password=')) {
+      password = arg.slice('--password='.length);
     } else if (!arg.startsWith('--') && arg.includes('@') && !email) {
       email = arg.trim();
     }
   }
 
-  return { email, revoke };
+  return { email, password, revoke };
 }
 
 async function main() {
-  const { email, revoke } = parseCliArgs(process.argv.slice(2));
+  const { email, password, revoke } = parseCliArgs(process.argv.slice(2));
 
   if (!email) {
     console.error(
-      'Usage: npm run admin:grant -- --email=organizer@example.com [--revoke]\n' +
-        'Or set ADMIN_EMAIL in your environment.',
+      'Usage: npm run admin:grant -- --email=organizer@example.com --password=StrongPassword [--revoke]\n' +
+        'Or set ADMIN_EMAIL and ADMIN_PASSWORD in your environment.',
     );
     process.exit(1);
   }
 
-  const auth = getAdminAuth();
-
-  let userRecord;
-  try {
-    userRecord = await auth.getUserByEmail(email);
-  } catch (err) {
-    const code = (err as { code?: string })?.code;
-    if (code === 'auth/user-not-found') {
-      console.error(
-        `No Firebase Auth account found for ${email}.\n` +
-          '1. Open Firebase Console -> Authentication -> Users -> Add user (Email & Password).\n' +
-          `2. Create the user for ${email} with a strong password.\n` +
-          `3. Re-run: npm run admin:grant -- --email=${email}`,
-      );
-      process.exit(1);
-    }
-    throw err;
-  }
-
-  const currentClaims = { ...(userRecord.customClaims ?? {}) };
+  const pool = await ensureSchemaAndSeed();
+  const normalizedEmail = email.trim().toLowerCase();
 
   if (revoke) {
-    delete currentClaims.role;
-    await auth.setCustomUserClaims(userRecord.uid, currentClaims);
-    console.log(`Revoked admin role claim from ${email} (uid: ${userRecord.uid}).`);
+    const res = await pool.query('DELETE FROM admins WHERE LOWER(email) = LOWER($1)', [
+      normalizedEmail,
+    ]);
+    console.log(`Removed admin access for ${normalizedEmail} (rows deleted: ${res.rowCount ?? 0}).`);
+    return;
+  }
+
+  if (!password || password.length < 8) {
+    console.error('A password of at least 8 characters is required (--password=... or ADMIN_PASSWORD).');
+    process.exit(1);
+  }
+
+  const passwordHash = await hashPassword(password);
+  const existing = await pool.query<{ id: string }>(
+    'SELECT id FROM admins WHERE LOWER(email) = LOWER($1) LIMIT 1',
+    [normalizedEmail],
+  );
+
+  if (existing.rowCount && existing.rows[0]) {
+    await pool.query('UPDATE admins SET password_hash = $1 WHERE id = $2', [
+      passwordHash,
+      existing.rows[0].id,
+    ]);
+    console.log(`Updated Neon admin password for ${normalizedEmail} (id: ${existing.rows[0].id}).`);
   } else {
-    await auth.setCustomUserClaims(userRecord.uid, {
-      ...currentClaims,
-      role: 'admin',
-    });
-    const verified = await auth.getUser(userRecord.uid);
-    console.log(
-      `Granted role=admin claim to ${verified.email} (uid: ${verified.uid}).\n` +
-        'Claims active on user:',
-      verified.customClaims,
+    const adminId = `admin-${randomUUID()}`;
+    await pool.query(
+      'INSERT INTO admins (id, email, password_hash, created_at) VALUES ($1, $2, $3, NOW())',
+      [adminId, normalizedEmail, passwordHash],
     );
-    console.log('Note: If the user is already signed in, sign out and sign back in to refresh.');
+    console.log(`Created Neon admin user ${normalizedEmail} (id: ${adminId}).`);
   }
 }
 
-main().catch((error) => {
-  console.error('Failed to update admin claim:', error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+main()
+  .catch((error) => {
+    console.error('Failed to update Neon admin:', error instanceof Error ? error.message : error);
+    process.exit(1);
+  })
+  .finally(() => {
+    void closePool();
+  });

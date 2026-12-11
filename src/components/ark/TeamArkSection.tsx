@@ -7,9 +7,8 @@ import {
   readSeenArkLevel,
   writeSeenArkLevel,
 } from '../../features/ark/arkProgress';
-import { getFirebaseApp } from '../../lib/firebase';
 import { cn } from '../../lib/cn';
-import type { ArkProgressRule, TeamDoc } from '../../types/firestore';
+import type { ArkProgressRule, TeamDoc } from '../../types/models';
 import { ArkIcon, CheckIcon } from '../icons';
 import { Button, Card } from '../ui';
 import { ArkProgressSvg } from './ArkProgressSvg';
@@ -22,7 +21,7 @@ interface TeamArkSectionProps {
 
 export function TeamArkSection({ team, arkProgressRule, leaderboardEnabled }: TeamArkSectionProps) {
   const prefersReducedMotion = useReducedMotion();
-  const projectId = getFirebaseApp().options.projectId || 'al-rally';
+  const projectId = 'al-rally-neon';
 
   const progress = calculateArkProgress({
     missionsCompleted: team.missionsCompleted,

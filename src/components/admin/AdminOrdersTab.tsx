@@ -1,24 +1,14 @@
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  startAfter,
-  where,
-  type QueryDocumentSnapshot,
-} from 'firebase/firestore';
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   adminCancelOrder,
   adminUpdateOrderStatus,
+  fetchAdminOrdersPage,
   formatAdminCallableError,
+  lookupAdminOrder,
+  type CursorToken,
 } from '../../features/admin/adminClient';
 import { formatArabicTimestamp, getOrderStatusMeta } from '../../features/orders/orderDisplay';
-import { getFirebaseDb } from '../../lib/firebase';
-import { COLLECTIONS, type OrderDoc, type OrderStatus } from '../../types/firestore';
+import type { OrderDoc, OrderStatus } from '../../types/models';
 import { CheckIcon, CloseIcon, QrCodeIcon, SearchIcon } from '../icons';
 import { Badge, Button, Card, Input, Modal, type BadgeTone } from '../ui';
 import { AdminQrScannerModal } from './AdminQrScannerModal';
@@ -26,8 +16,9 @@ import { AdminQrScannerModal } from './AdminQrScannerModal';
 export interface AdminOrdersTabProps {
   liveOrders: OrderDoc[];
   liveOrdersLoading: boolean;
-  lastLiveOrderCursor: QueryDocumentSnapshot | null;
+  lastLiveOrderCursor: CursorToken | null;
   hasMoreThanLiveLimit: boolean;
+  onRefreshLiveOrders: () => Promise<void>;
   onNotify: (message: string, tone: 'success' | 'error' | 'info') => void;
 }
 
@@ -53,6 +44,7 @@ export function AdminOrdersTab({
   liveOrdersLoading,
   lastLiveOrderCursor,
   hasMoreThanLiveLimit,
+  onRefreshLiveOrders,
   onNotify,
 }: AdminOrdersTabProps) {
   const [statusFilter, setStatusFilter] = useState<OrderFilter>('all');
@@ -60,9 +52,9 @@ export function AdminOrdersTab({
   const [handoutInput, setHandoutInput] = useState('');
   const [lookupBusy, setLookupBusy] = useState(false);
 
-  // Older orders loaded on demand beyond the newest-50 live listener
+  // Older orders loaded on demand beyond newest-50 live list
   const [olderOrders, setOlderOrders] = useState<OrderDoc[]>([]);
-  const [olderCursor, setOlderCursor] = useState<QueryDocumentSnapshot | null>(null);
+  const [olderCursor, setOlderCursor] = useState<CursorToken | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [hasMoreOlder, setHasMoreOlder] = useState(true);
 
@@ -96,7 +88,6 @@ export function AdminOrdersTab({
     return merged;
   }, [liveOrders, olderOrders]);
 
-  // Keep focusedOrder synced if live listener updates its status
   const activeFocusedOrder = useMemo(() => {
     if (!focusedOrder) return null;
     return combinedOrders.find((o) => o.id === focusedOrder.id) ?? focusedOrder;
@@ -136,7 +127,6 @@ export function AdminOrdersTab({
     if (!trimmed) return;
     const upper = trimmed.toUpperCase();
 
-    // 1. Check loaded orders first (0 extra Firestore reads)
     const inMemory = combinedOrders.find(
       (o) => o.id === trimmed || o.orderNumber.toUpperCase() === upper,
     );
@@ -145,39 +135,12 @@ export function AdminOrdersTab({
       return;
     }
 
-    // 2. Query Firestore on demand
     setLookupBusy(true);
     try {
-      const db = getFirebaseDb();
-
-      if (upper.startsWith('ARK-')) {
-        const snap = await getDocs(
-          query(collection(db, COLLECTIONS.ORDERS), where('orderNumber', '==', upper), limit(1)),
-        );
-        if (!snap.empty) {
-          const d = snap.docs[0];
-          setFocusedOrder({ ...(d.data() as Omit<OrderDoc, 'id'>), id: d.id });
-          return;
-        }
-      } else {
-        const directSnap = await getDoc(doc(db, COLLECTIONS.ORDERS, trimmed));
-        if (directSnap.exists()) {
-          setFocusedOrder({ ...(directSnap.data() as Omit<OrderDoc, 'id'>), id: directSnap.id });
-          return;
-        }
-        const fallbackByNumber = await getDocs(
-          query(collection(db, COLLECTIONS.ORDERS), where('orderNumber', '==', upper), limit(1)),
-        );
-        if (!fallbackByNumber.empty) {
-          const d = fallbackByNumber.docs[0];
-          setFocusedOrder({ ...(d.data() as Omit<OrderDoc, 'id'>), id: d.id });
-          return;
-        }
-      }
-
-      onNotify(`لم يتم العثور على طلب بالرمز: ${trimmed}`, 'error');
+      const found = await lookupAdminOrder(trimmed);
+      setFocusedOrder(found);
     } catch {
-      onNotify('تعذر البحث عن الطلب حالياً.', 'error');
+      onNotify(`لم يتم العثور على طلب بالرمز: ${trimmed}`, 'error');
     } finally {
       setLookupBusy(false);
     }
@@ -193,22 +156,11 @@ export function AdminOrdersTab({
     if (!cursor) return;
     setLoadingOlder(true);
     try {
-      const db = getFirebaseDb();
-      const snap = await getDocs(
-        query(
-          collection(db, COLLECTIONS.ORDERS),
-          orderBy('createdAt', 'desc'),
-          startAfter(cursor),
-          limit(25),
-        ),
-      );
-      const docs: OrderDoc[] = snap.docs.map((d) => ({
-        ...(d.data() as Omit<OrderDoc, 'id'>),
-        id: d.id,
-      }));
+      const res = await fetchAdminOrdersPage(25, cursor);
+      const docs = res.orders ?? [];
       setOlderOrders((prev) => [...prev, ...docs]);
-      setOlderCursor(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
-      setHasMoreOlder(snap.docs.length === 25);
+      setOlderCursor(res.nextCursor ?? null);
+      setHasMoreOlder(Boolean(res.hasMore));
     } catch {
       onNotify('تعذر تحميل الطلبات الأقدم.', 'error');
     } finally {
@@ -227,6 +179,7 @@ export function AdminOrdersTab({
       setFocusedOrder((prev) =>
         prev && prev.id === order.id ? { ...prev, status: nextStatus } : prev,
       );
+      void onRefreshLiveOrders();
       onNotify(
         nextStatus === 'preparing'
           ? `الطلب ${order.orderNumber} الآن قيد التجهيز.`
@@ -253,6 +206,7 @@ export function AdminOrdersTab({
       setFocusedOrder((prev) =>
         prev && prev.id === target.id ? { ...prev, status: 'cancelled' } : prev,
       );
+      void onRefreshLiveOrders();
       setCancelTarget(null);
       setCancelReason('');
       onNotify(
@@ -493,7 +447,7 @@ export function AdminOrdersTab({
         }}
       />
 
-      {/* Focused Handout Modal (when opened by QR or OrderNumber lookup) */}
+      {/* Focused Handout Modal */}
       <Modal
         open={Boolean(activeFocusedOrder)}
         onClose={() => setFocusedOrder(null)}

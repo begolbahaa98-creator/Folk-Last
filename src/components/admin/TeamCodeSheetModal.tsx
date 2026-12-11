@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { TeamDoc } from '../../types/firestore';
+import type { TeamDoc } from '../../types/models';
 import { ArkIcon, CheckIcon, CopyIcon, PrintIcon } from '../icons';
 import { Button, Modal } from '../ui';
 

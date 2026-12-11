@@ -1,9 +1,9 @@
 import {
-  callCloudFunction,
+  apiRequest,
   extractCallableError,
   extractCallableErrorDetails,
-} from '../../lib/firebase';
-import type { OrderItemSnapshot } from '../../types/firestore';
+} from '../../lib/api';
+import type { OrderItemSnapshot } from '../../types/models';
 
 export interface PlaceOrderPayload {
   items: Array<{ productId: string; qty: number }>;
@@ -173,7 +173,7 @@ export async function submitPlaceOrderWithRetry(
   const invoke =
     deps?.invoke ??
     ((req: PlaceOrderPayload) =>
-      callCloudFunction<PlaceOrderPayload, PlaceOrderResponse>('placeOrder', req));
+      apiRequest<PlaceOrderResponse>('/api/orders', { method: 'POST', body: req }));
   const waitMs = deps?.waitMs ?? sleep;
 
   for (let attempt = 0; attempt < MAX_ORDER_ATTEMPTS; attempt += 1) {
@@ -192,7 +192,6 @@ export async function submitPlaceOrderWithRetry(
     } catch (error) {
       const parsed = extractCallableError(error);
 
-      // Resilience Rule 14: STOP immediately on rate-limited / resource-exhausted errors
       if (parsed.code === 'resource-exhausted' || parsed.code === 'too-many-requests') {
         return classifyPlaceOrderError(error);
       }

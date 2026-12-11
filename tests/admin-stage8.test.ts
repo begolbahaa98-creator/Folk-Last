@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BulkImportProductsSchema, UpdateTeamNameSchema } from '../functions/src/lib/validators';
+import { BulkImportProductsSchema, UpdateTeamNameSchema } from '../server/lib/validators.ts';
 import { getAuditActionLabel } from '../src/features/admin/adminClient';
 import { parseProductsCsv, SAMPLE_PRODUCTS_CSV } from '../src/features/admin/csvProducts';
 

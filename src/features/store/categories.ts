@@ -1,4 +1,4 @@
-import type { ProductCategory, StockStatus } from '../../types/firestore';
+import type { ProductCategory, StockStatus } from '../../types/models';
 
 export interface CategoryMeta {
   id: ProductCategory;

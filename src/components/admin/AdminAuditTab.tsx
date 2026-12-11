@@ -1,17 +1,11 @@
-import {
-  collection,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  startAfter,
-  type QueryDocumentSnapshot,
-} from 'firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getAuditActionLabel } from '../../features/admin/adminClient';
+import {
+  fetchAdminAuditLog,
+  getAuditActionLabel,
+  type CursorToken,
+} from '../../features/admin/adminClient';
 import { formatArabicTimestamp } from '../../features/orders/orderDisplay';
-import { getFirebaseDb } from '../../lib/firebase';
-import { COLLECTIONS, type AuditLogDoc } from '../../types/firestore';
+import type { AuditLogDoc } from '../../types/models';
 import { RefreshIcon, ShieldIcon } from '../icons';
 import { Badge, Button, Card } from '../ui';
 
@@ -39,30 +33,24 @@ function summarizeDetails(details: Record<string, unknown> | undefined): string 
 
 export function AdminAuditTab({ onNotify }: AdminAuditTabProps) {
   const [entries, setEntries] = useState<AuditLogDoc[]>([]);
-  const [lastDoc, setLastDoc] = useState<QueryDocumentSnapshot | null>(null);
+  const [cursorToken, setCursorToken] = useState<CursorToken | null>(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const initialLoadedRef = useRef(false);
 
   const loadPage = useCallback(
-    async (cursor: QueryDocumentSnapshot | null) => {
+    async (cursor: CursorToken | null) => {
       setLoading(true);
       try {
-        const db = getFirebaseDb();
-        const constraints = [
-          orderBy('createdAt', 'desc'),
-          ...(cursor ? [startAfter(cursor)] : []),
-          limit(AUDIT_PAGE_SIZE),
-        ];
-        // Strictly on-demand getDocs (never a live onSnapshot listener)
-        const snap = await getDocs(query(collection(db, COLLECTIONS.AUDIT_LOG), ...constraints));
-        const docs: AuditLogDoc[] = snap.docs.map((d) => ({
-          ...(d.data() as Omit<AuditLogDoc, 'id'>),
-          id: d.id,
-        }));
-        setEntries((prev) => (cursor ? [...prev, ...docs] : docs));
-        setLastDoc(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
-        setHasMore(snap.docs.length === AUDIT_PAGE_SIZE);
+        const res = await fetchAdminAuditLog(AUDIT_PAGE_SIZE, cursor);
+        const docs = res.entries ?? [];
+        setEntries((prev) => {
+          if (!cursor) return docs;
+          const seen = new Set(prev.map((entry) => entry.id));
+          return [...prev, ...docs.filter((entry) => !seen.has(entry.id))];
+        });
+        setCursorToken(res.nextCursor ?? null);
+        setHasMore(Boolean(res.hasMore));
       } catch {
         onNotify('تعذر تحميل سجل التدقيق الإداري.', 'error');
       } finally {
@@ -157,7 +145,7 @@ export function AdminAuditTab({ onNotify }: AdminAuditTabProps) {
                 variant="outline"
                 size="sm"
                 loading={loading}
-                onClick={() => void loadPage(lastDoc)}
+                onClick={() => void loadPage(cursorToken)}
               >
                 عرض 25 سجلاً أقدم
               </Button>

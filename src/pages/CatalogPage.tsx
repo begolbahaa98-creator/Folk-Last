@@ -15,7 +15,7 @@ import { useStore } from '../features/store/StoreContext';
 import { filterAndSortProducts, type CatalogSortOption } from '../features/store/catalogCache';
 import { PRODUCT_CATEGORIES } from '../features/store/categories';
 import { cn } from '../lib/cn';
-import type { ProductCategory } from '../types/firestore';
+import type { ProductCategory } from '../types/models';
 
 function parseCategoryParam(raw: string | null): ProductCategory | 'all' {
   if (

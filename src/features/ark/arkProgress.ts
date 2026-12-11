@@ -1,4 +1,4 @@
-import type { ArkProgressRule } from '../../types/firestore';
+import type { ArkProgressRule } from '../../types/models';
 
 export const ARK_TOTAL_LAYERS = 8;
 

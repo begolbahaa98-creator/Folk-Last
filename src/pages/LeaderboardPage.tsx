@@ -1,11 +1,3 @@
-/**
- * Read budget:
- * - First load: 1 Firestore `getDoc` read on `leaderboard/summary` when `settings.leaderboardEnabled` is true (0 reads when disabled).
- * - Per interaction: 1 Firestore `getDoc` read on manual refresh button click, enforced with a strict 30-second cooldown.
- * - Zero `onSnapshot` listeners and zero queries over the `teams` collection.
- */
-
-import { doc, getDoc, type Timestamp } from 'firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Layout } from '../app/Layout';
@@ -15,14 +7,9 @@ import { ARK_TOTAL_LAYERS, getArkLayerByLevel } from '../features/ark/arkProgres
 import { useTeamSession } from '../features/auth/TeamSessionContext';
 import { formatArabicTimestamp } from '../features/orders/orderDisplay';
 import { useStore } from '../features/store/StoreContext';
+import { ApiClientError, apiRequest } from '../lib/api';
 import { cn } from '../lib/cn';
-import { getFirebaseDb } from '../lib/firebase';
-import {
-  COLLECTIONS,
-  LEADERBOARD_DOC_ID,
-  type LeaderboardEntry,
-  type LeaderboardSummaryDoc,
-} from '../types/firestore';
+import type { LeaderboardEntry, TimestampValue } from '../types/models';
 
 export const LEADERBOARD_REFRESH_COOLDOWN_SECONDS = 30;
 
@@ -31,7 +18,7 @@ export function LeaderboardPage() {
   const { settings } = useStore();
 
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [summaryUpdatedAt, setSummaryUpdatedAt] = useState<Timestamp | null>(null);
+  const [summaryUpdatedAt, setSummaryUpdatedAt] = useState<TimestampValue | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(settings.leaderboardEnabled);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +26,6 @@ export function LeaderboardPage() {
 
   const hasInitialFetchedRef = useRef(false);
 
-  // Countdown tick for the 30-second manual pull cooldown
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
     const timerId = window.setInterval(() => {
@@ -49,14 +35,11 @@ export function LeaderboardPage() {
   }, [cooldownSeconds]);
 
   const fetchSummaryOnce = useCallback(async () => {
-    const db = getFirebaseDb();
-    const summaryRef = doc(db, COLLECTIONS.LEADERBOARD, LEADERBOARD_DOC_ID);
-    const snap = await getDoc(summaryRef);
-    if (!snap.exists()) {
-      return { entries: [] as LeaderboardEntry[], updatedAt: null };
-    }
-    const data = snap.data() as Partial<LeaderboardSummaryDoc>;
-    const rawEntries = Array.isArray(data.entries) ? data.entries : [];
+    const res = await apiRequest<{
+      entries: LeaderboardEntry[];
+      updatedAt: TimestampValue | null;
+    }>('/api/leaderboard');
+    const rawEntries = Array.isArray(res.entries) ? res.entries : [];
     const sorted = [...rawEntries].sort((a, b) => {
       if (b.arkLevel !== a.arkLevel) return b.arkLevel - a.arkLevel;
       if (b.missionsCompleted !== a.missionsCompleted) {
@@ -66,11 +49,10 @@ export function LeaderboardPage() {
     });
     return {
       entries: sorted,
-      updatedAt: data.updatedAt ?? null,
+      updatedAt: res.updatedAt ?? null,
     };
   }, []);
 
-  // Load summary doc once on mount when enabled (StrictMode-safe with cleanup cancellation)
   useEffect(() => {
     if (!settings.leaderboardEnabled) {
       hasInitialFetchedRef.current = false;
@@ -90,9 +72,9 @@ export function LeaderboardPage() {
         setError(null);
         setIsLoading(false);
       })
-      .catch((err: { code?: string }) => {
+      .catch((err) => {
         if (!mounted) return;
-        if (err?.code === 'permission-denied') {
+        if (err instanceof ApiClientError && err.code === 'permission-denied') {
           setError('لوحة ترتيب الطلائع متوقفة حالياً من قِبل المشرف.');
         } else {
           setError('تعذر تحميل ترتيب الطلائع حالياً. تحقق من الاتصال ثم أعد المحاولة.');
@@ -117,8 +99,7 @@ export function LeaderboardPage() {
       setSummaryUpdatedAt(res.updatedAt);
       setCooldownSeconds(LEADERBOARD_REFRESH_COOLDOWN_SECONDS);
     } catch (err) {
-      const code = (err as { code?: string })?.code;
-      if (code === 'permission-denied') {
+      if (err instanceof ApiClientError && err.code === 'permission-denied') {
         setError('لوحة ترتيب الطلائع متوقفة حالياً من قِبل المشرف.');
       } else {
         setError('تعذر تحديث الترتيب حالياً. تحقق من الاتصال وحاول بعد قليل.');

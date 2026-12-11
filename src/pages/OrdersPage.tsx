@@ -1,27 +1,10 @@
-/**
- * Read budget:
- * - Orders tab first load: 1 live `onSnapshot` query on `orders` filtered by `teamId`, ordered by `createdAt desc`, `limit(20)` (max 20 initial reads + live deltas only for latest 20 orders).
- * - Orders Load More: up to 20 Firestore reads per click via `getDocs` + `startAfter`.
- * - Ledger tab: non-live `getDocs` (`limit(20)`) on first tab open + up to 20 reads per Load More click.
- */
-
-import {
-  collection,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  startAfter,
-  where,
-  type QueryDocumentSnapshot,
-} from 'firebase/firestore';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Layout } from '../app/Layout';
 import { CheckIcon, CloseIcon, ScrollIcon } from '../components/icons';
 import { OrderQrCode } from '../components/orders/OrderQrCode';
 import { Button, Card, Modal, PageTransition, Skeleton } from '../components/ui';
+import type { CursorToken } from '../features/admin/adminClient';
 import { useTeamSession } from '../features/auth/TeamSessionContext';
 import {
   formatArabicTimestamp,
@@ -29,8 +12,8 @@ import {
   getOrderStatusMeta,
 } from '../features/orders/orderDisplay';
 import { useStore } from '../features/store/StoreContext';
-import { getFirebaseDb } from '../lib/firebase';
-import { COLLECTIONS, type LedgerEntryDoc, type OrderDoc } from '../types/firestore';
+import { apiRequest, subscribeServerEvents } from '../lib/api';
+import type { LedgerEntryDoc, OrderDoc } from '../types/models';
 
 const PAGE_SIZE = 20;
 
@@ -42,69 +25,70 @@ export function OrdersPage() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('orders');
 
-  // Latest 20 orders (live via single bounded onSnapshot listener)
+  // Latest 20 orders (live via SSE + visible-tab refresh fallback)
   const [liveOrders, setLiveOrders] = useState<OrderDoc[]>([]);
-  const [liveLastDoc, setLiveLastDoc] = useState<QueryDocumentSnapshot | null>(null);
+  const [liveLastCursor, setLiveLastCursor] = useState<CursorToken | null>(null);
   const [hasMoreFromLiveWindow, setHasMoreFromLiveWindow] = useState(false);
   const [isOrdersLoading, setIsOrdersLoading] = useState(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
 
   // Older paginated orders fetched on demand via Load more
   const [olderOrders, setOlderOrders] = useState<OrderDoc[]>([]);
-  const [olderLastDoc, setOlderLastDoc] = useState<QueryDocumentSnapshot | null>(null);
+  const [olderCursor, setOlderCursor] = useState<CursorToken | null>(null);
   const [hasMoreOlder, setHasMoreOlder] = useState(false);
   const [isLoadingMoreOrders, setIsLoadingMoreOrders] = useState(false);
 
   // Selected order details modal
   const [selectedOrder, setSelectedOrder] = useState<OrderDoc | null>(null);
 
-  // Ledger history (paginated, 20 per page, NOT live)
+  // Ledger history (paginated, 20 per page, loaded on demand)
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntryDoc[]>([]);
-  const [ledgerLastDoc, setLedgerLastDoc] = useState<QueryDocumentSnapshot | null>(null);
+  const [ledgerCursor, setLedgerCursor] = useState<CursorToken | null>(null);
   const [ledgerHasLoadedOnce, setLedgerHasLoadedOnce] = useState(false);
   const [hasMoreLedger, setHasMoreLedger] = useState(false);
   const [isLedgerLoading, setIsLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
 
-  // Subscribe strictly to latest 20 orders for this team; unsubscribe cleanly on unmount
+  const fetchLatestOrders = useCallback(async () => {
+    if (!teamId) return;
+    try {
+      const res = await apiRequest<{
+        orders: OrderDoc[];
+        hasMore: boolean;
+        nextCursor: CursorToken | null;
+      }>(`/api/orders?limit=${PAGE_SIZE}`);
+      setLiveOrders(res.orders ?? []);
+      setLiveLastCursor(res.nextCursor ?? null);
+      setHasMoreFromLiveWindow(Boolean(res.hasMore));
+      setOrdersError(null);
+    } catch {
+      setOrdersError('تعذر تحميل قائمة الطلبات حالياً. تحقق من الاتصال وحاول مجدداً.');
+    } finally {
+      setIsOrdersLoading(false);
+    }
+  }, [teamId]);
+
   useEffect(() => {
     if (!teamId) return;
+    void fetchLatestOrders();
 
-    const db = getFirebaseDb();
-    let mounted = true;
-    const latestOrdersQuery = query(
-      collection(db, COLLECTIONS.ORDERS),
-      where('teamId', '==', teamId),
-      orderBy('createdAt', 'desc'),
-      limit(PAGE_SIZE),
-    );
+    const unsubscribeSse = subscribeServerEvents({
+      onOrdersUpdated: () => {
+        void fetchLatestOrders();
+      },
+    });
 
-    const unsubscribe = onSnapshot(
-      latestOrdersQuery,
-      (snapshot) => {
-        if (!mounted) return;
-        const rows = snapshot.docs.map((docSnap) => ({
-          ...(docSnap.data() as OrderDoc),
-          id: docSnap.id,
-        }));
-        setLiveOrders(rows);
-        setLiveLastDoc(snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : null);
-        setHasMoreFromLiveWindow(snapshot.docs.length === PAGE_SIZE);
-        setOrdersError(null);
-        setIsOrdersLoading(false);
-      },
-      () => {
-        if (!mounted) return;
-        setOrdersError('تعذر تحميل قائمة الطلبات حالياً. تحقق من الاتصال وحاول مجدداً.');
-        setIsOrdersLoading(false);
-      },
-    );
+    const pollId = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void fetchLatestOrders();
+      }
+    }, 15_000);
 
     return () => {
-      mounted = false;
-      unsubscribe();
+      unsubscribeSse();
+      window.clearInterval(pollId);
     };
-  }, [teamId]);
+  }, [teamId, fetchLatestOrders]);
 
   const combinedOrders = useMemo(() => {
     if (olderOrders.length === 0) return liveOrders;
@@ -113,34 +97,31 @@ export function OrdersPage() {
   }, [liveOrders, olderOrders]);
 
   const canLoadMoreOrders = olderOrders.length > 0 ? hasMoreOlder : hasMoreFromLiveWindow;
-  const nextOrdersCursor = olderLastDoc ?? liveLastDoc;
+  const nextOrdersCursor = olderCursor ?? liveLastCursor;
 
   const handleLoadMoreOrders = async () => {
     if (!teamId || !nextOrdersCursor || isLoadingMoreOrders) return;
 
     setIsLoadingMoreOrders(true);
     try {
-      const db = getFirebaseDb();
-      const nextQuery = query(
-        collection(db, COLLECTIONS.ORDERS),
-        where('teamId', '==', teamId),
-        orderBy('createdAt', 'desc'),
-        startAfter(nextOrdersCursor),
-        limit(PAGE_SIZE),
-      );
-      const snapshot = await getDocs(nextQuery);
-      const nextRows = snapshot.docs.map((docSnap) => ({
-        ...(docSnap.data() as OrderDoc),
-        id: docSnap.id,
-      }));
+      const params = new URLSearchParams({
+        limit: String(PAGE_SIZE),
+        cursorCreatedAt: nextOrdersCursor.createdAt,
+        cursorId: nextOrdersCursor.id,
+      });
+      const res = await apiRequest<{
+        orders: OrderDoc[];
+        hasMore: boolean;
+        nextCursor: CursorToken | null;
+      }>(`/api/orders?${params.toString()}`);
+
+      const nextRows = res.orders ?? [];
       setOlderOrders((prev) => {
         const seen = new Set(prev.map((item) => item.id));
         return [...prev, ...nextRows.filter((item) => !seen.has(item.id))];
       });
-      setOlderLastDoc(
-        snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : nextOrdersCursor,
-      );
-      setHasMoreOlder(snapshot.docs.length === PAGE_SIZE);
+      setOlderCursor(res.nextCursor ?? nextOrdersCursor);
+      setHasMoreOlder(Boolean(res.hasMore));
     } catch {
       setOrdersError('تعذر تحميل الطلبات الأقدم. يرجى المحاولة مجدداً.');
     } finally {
@@ -149,42 +130,30 @@ export function OrdersPage() {
   };
 
   const fetchLedgerPage = useCallback(
-    async (cursor: QueryDocumentSnapshot | null, append: boolean) => {
+    async (cursor: CursorToken | null, append: boolean) => {
       if (!teamId) return;
       setIsLedgerLoading(true);
       setLedgerError(null);
       try {
-        const db = getFirebaseDb();
-        const ledgerQuery = cursor
-          ? query(
-              collection(db, COLLECTIONS.LEDGER),
-              where('teamId', '==', teamId),
-              orderBy('createdAt', 'desc'),
-              startAfter(cursor),
-              limit(PAGE_SIZE),
-            )
-          : query(
-              collection(db, COLLECTIONS.LEDGER),
-              where('teamId', '==', teamId),
-              orderBy('createdAt', 'desc'),
-              limit(PAGE_SIZE),
-            );
+        const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
+        if (cursor) {
+          params.set('cursorCreatedAt', cursor.createdAt);
+          params.set('cursorId', cursor.id);
+        }
+        const res = await apiRequest<{
+          entries: LedgerEntryDoc[];
+          hasMore: boolean;
+          nextCursor: CursorToken | null;
+        }>(`/api/ledger?${params.toString()}`);
 
-        const snapshot = await getDocs(ledgerQuery);
-        const rows = snapshot.docs.map((docSnap) => ({
-          ...(docSnap.data() as LedgerEntryDoc),
-          id: docSnap.id,
-        }));
-
+        const rows = res.entries ?? [];
         setLedgerEntries((prev) => {
           if (!append) return rows;
           const seen = new Set(prev.map((item) => item.id));
           return [...prev, ...rows.filter((item) => !seen.has(item.id))];
         });
-        setLedgerLastDoc(
-          snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : cursor,
-        );
-        setHasMoreLedger(snapshot.docs.length === PAGE_SIZE);
+        setLedgerCursor(res.nextCursor ?? cursor);
+        setHasMoreLedger(Boolean(res.hasMore));
         setLedgerHasLoadedOnce(true);
       } catch {
         setLedgerError('تعذر تحميل سجل النقاط. تحقق من الاتصال وحاول مجدداً.');
@@ -448,7 +417,7 @@ export function OrdersPage() {
                       variant="outline"
                       size="md"
                       loading={isLedgerLoading}
-                      onClick={() => void fetchLedgerPage(ledgerLastDoc, true)}
+                      onClick={() => void fetchLedgerPage(ledgerCursor, true)}
                     >
                       تحميل حركات أقدم
                     </Button>

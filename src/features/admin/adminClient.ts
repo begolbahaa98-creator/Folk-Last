@@ -1,5 +1,19 @@
-import { callCloudFunction, extractCallableError } from '../../lib/firebase';
-import type { ArkProgressRule, ProductCategory } from '../../types/firestore';
+import { apiRequest, extractCallableError } from '../../lib/api';
+import type {
+  ArkProgressRule,
+  AuditLogDoc,
+  LedgerEntryDoc,
+  OrderDoc,
+  ProductCategory,
+  ProductDoc,
+  SettingsDoc,
+  TeamDoc,
+} from '../../types/models';
+
+export interface CursorToken {
+  createdAt: string;
+  id: string;
+}
 
 export interface CreateTeamPayload {
   name: string;
@@ -69,6 +83,25 @@ export interface SetStoreOpenPayload {
   arkProgressRule?: ArkProgressRule;
 }
 
+export interface AdminBootstrapResponse {
+  settings: SettingsDoc;
+  teams: TeamDoc[];
+  products: ProductDoc[];
+  stockByProductId: Record<string, number>;
+  liveOrders: OrderDoc[];
+  hasMoreOrders: boolean;
+  lastOrderCursor: CursorToken | null;
+}
+
+function buildCursorQuery(limit: number, cursor: CursorToken | null): string {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (cursor) {
+    params.set('cursorCreatedAt', cursor.createdAt);
+    params.set('cursorId', cursor.id);
+  }
+  return params.toString();
+}
+
 export function formatAdminCallableError(error: unknown, fallback: string): string {
   const parsed = extractCallableError(error);
   if (parsed.code === 'unauthenticated') {
@@ -89,73 +122,139 @@ export function formatAdminCallableError(error: unknown, fallback: string): stri
   return fallback;
 }
 
-export async function adminCreateTeam(payload: CreateTeamPayload): Promise<CreateTeamResponse> {
-  return callCloudFunction<CreateTeamPayload, CreateTeamResponse>('createTeam', payload);
+export async function fetchAdminBootstrap(): Promise<AdminBootstrapResponse> {
+  return apiRequest<AdminBootstrapResponse>('/api/admin/bootstrap');
 }
 
-export async function adminRegenerateTeamCode(teamId: string): Promise<RegenerateTeamCodeResponse> {
-  return callCloudFunction<{ teamId: string }, RegenerateTeamCodeResponse>('regenerateTeamCode', {
-    teamId,
+export async function fetchAdminTeams(): Promise<{ teams: TeamDoc[] }> {
+  return apiRequest<{ teams: TeamDoc[] }>('/api/admin/teams');
+}
+
+export async function fetchAdminCatalogAndInventory(): Promise<{
+  products: ProductDoc[];
+  stockByProductId: Record<string, number>;
+}> {
+  return apiRequest<{
+    products: ProductDoc[];
+    stockByProductId: Record<string, number>;
+  }>('/api/admin/products');
+}
+
+export async function fetchAdminOrdersPage(limit: number, cursor: CursorToken | null) {
+  return apiRequest<{
+    orders: OrderDoc[];
+    hasMore: boolean;
+    nextCursor: CursorToken | null;
+  }>(`/api/admin/orders?${buildCursorQuery(limit, cursor)}`);
+}
+
+export async function lookupAdminOrder(rawQuery: string): Promise<OrderDoc> {
+  const params = new URLSearchParams({ q: rawQuery });
+  return apiRequest<OrderDoc>(`/api/admin/orders/lookup?${params.toString()}`);
+}
+
+export async function fetchAdminTeamLedger(
+  teamId: string,
+  limit: number,
+  cursor: CursorToken | null,
+) {
+  return apiRequest<{
+    entries: LedgerEntryDoc[];
+    hasMore: boolean;
+    nextCursor: CursorToken | null;
+  }>(`/api/admin/teams/${encodeURIComponent(teamId)}/ledger?${buildCursorQuery(limit, cursor)}`);
+}
+
+export async function fetchAdminAuditLog(limit: number, cursor: CursorToken | null) {
+  return apiRequest<{
+    entries: AuditLogDoc[];
+    hasMore: boolean;
+    nextCursor: CursorToken | null;
+  }>(`/api/admin/audit?${buildCursorQuery(limit, cursor)}`);
+}
+
+export async function adminCreateTeam(payload: CreateTeamPayload): Promise<CreateTeamResponse> {
+  return apiRequest<CreateTeamResponse>('/api/admin/teams', {
+    method: 'POST',
+    body: payload,
   });
 }
 
+export async function adminRegenerateTeamCode(teamId: string): Promise<RegenerateTeamCodeResponse> {
+  return apiRequest<RegenerateTeamCodeResponse>(
+    `/api/admin/teams/${encodeURIComponent(teamId)}/regenerate-code`,
+    { method: 'POST', body: {} },
+  );
+}
+
 export async function adminSetTeamActive(teamId: string, active: boolean) {
-  return callCloudFunction<
-    { teamId: string; active: boolean },
-    { teamId: string; active: boolean }
-  >('setTeamActive', { teamId, active });
+  return apiRequest<{ teamId: string; active: boolean }>(
+    `/api/admin/teams/${encodeURIComponent(teamId)}/active`,
+    { method: 'PATCH', body: { active } },
+  );
 }
 
 export async function adminUpdateTeamName(teamId: string, name: string) {
-  return callCloudFunction<{ teamId: string; name: string }, { teamId: string; name: string }>(
-    'updateTeamName',
-    { teamId, name },
+  return apiRequest<{ teamId: string; name: string }>(
+    `/api/admin/teams/${encodeURIComponent(teamId)}/name`,
+    { method: 'PATCH', body: { name } },
   );
 }
 
 export async function adminAdjustCredit(
   payload: AdjustCreditPayload,
 ): Promise<AdjustCreditResponse> {
-  return callCloudFunction<AdjustCreditPayload, AdjustCreditResponse>('adjustCredit', payload);
+  return apiRequest<AdjustCreditResponse>('/api/admin/credit', {
+    method: 'POST',
+    body: payload,
+  });
 }
 
 export async function adminUpsertProduct(payload: UpsertProductPayload) {
-  return callCloudFunction<UpsertProductPayload, { productId: string; catalogVersion: number }>(
-    'upsertProduct',
-    payload,
-  );
+  return apiRequest<{ productId: string; catalogVersion: number }>('/api/admin/products', {
+    method: 'POST',
+    body: payload,
+  });
 }
 
 export async function adminBulkImportProducts(products: BulkImportProductPayload[]) {
-  return callCloudFunction<
-    { products: BulkImportProductPayload[] },
-    { importedCount: number; productIds: string[]; catalogVersion: number }
-  >('bulkImportProducts', { products });
+  return apiRequest<{ importedCount: number; productIds: string[]; catalogVersion: number }>(
+    '/api/admin/products/bulk',
+    { method: 'POST', body: { products } },
+  );
 }
 
 export async function adminSetProductActive(productId: string, active: boolean) {
-  return callCloudFunction<
-    { productId: string; active: boolean },
-    { productId: string; active: boolean; catalogVersion: number }
-  >('setProductActive', { productId, active });
+  return apiRequest<{ productId: string; active: boolean; catalogVersion: number }>(
+    `/api/admin/products/${encodeURIComponent(productId)}/active`,
+    { method: 'PATCH', body: { active } },
+  );
 }
 
 export async function adminUpdateOrderStatus(orderId: string, status: 'preparing' | 'delivered') {
-  return callCloudFunction<
-    { orderId: string; status: 'preparing' | 'delivered' },
-    { orderId: string; status: string; changed: boolean }
-  >('updateOrderStatus', { orderId, status });
+  return apiRequest<{ orderId: string; status: string; changed: boolean }>(
+    `/api/admin/orders/${encodeURIComponent(orderId)}/status`,
+    { method: 'PATCH', body: { status } },
+  );
 }
 
 export async function adminCancelOrder(orderId: string, reason?: string) {
-  return callCloudFunction<
-    { orderId: string; reason?: string },
-    { orderId: string; status: 'cancelled'; alreadyCancelled: boolean; refundedAmount: number }
-  >('cancelOrder', reason?.trim() ? { orderId, reason: reason.trim() } : { orderId });
+  return apiRequest<{
+    orderId: string;
+    status: 'cancelled';
+    alreadyCancelled: boolean;
+    refundedAmount: number;
+  }>(`/api/admin/orders/${encodeURIComponent(orderId)}/cancel`, {
+    method: 'POST',
+    body: reason?.trim() ? { reason: reason.trim() } : {},
+  });
 }
 
 export async function adminSetStoreOpen(payload: SetStoreOpenPayload) {
-  return callCloudFunction<SetStoreOpenPayload, SetStoreOpenPayload>('setStoreOpen', payload);
+  return apiRequest<SetStoreOpenPayload>('/api/admin/settings', {
+    method: 'PUT',
+    body: payload,
+  });
 }
 
 export function getAuditActionLabel(action: string): string {
@@ -184,6 +283,8 @@ export function getAuditActionLabel(action: string): string {
       return 'إلغاء طلب واسترداد النقاط';
     case 'setStoreOpen':
       return 'تحديث إعدادات الورشة';
+    case 'bootstrapAdmin':
+      return 'تفعيل حساب المشرف الأول';
     default:
       return action;
   }

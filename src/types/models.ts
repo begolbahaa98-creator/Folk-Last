@@ -1,23 +1,3 @@
-import type { Timestamp } from 'firebase/firestore';
-
-export const COLLECTIONS = {
-  TEAMS: 'teams',
-  TEAM_PRIVATE: 'private',
-  PRODUCTS: 'products',
-  INVENTORY: 'inventory',
-  ORDERS: 'orders',
-  ORDER_NUMBERS: 'orderNumbers',
-  LEDGER: 'ledger',
-  SETTINGS: 'settings',
-  LEADERBOARD: 'leaderboard',
-  AUDIT_LOG: 'auditLog',
-  RATE_LIMITS: 'rateLimits',
-} as const;
-
-export const TEAM_PRIVATE_DOC_ID = 'security';
-export const SETTINGS_DOC_ID = 'global';
-export const LEADERBOARD_DOC_ID = 'summary';
-
 export type IntegerCredits = number;
 
 export type ProductCategory = 'ropes' | 'poles' | 'tools' | 'hardware' | 'other';
@@ -25,9 +5,15 @@ export type ProductCategory = 'ropes' | 'poles' | 'tools' | 'hardware' | 'other'
 export type OrderStatus = 'new' | 'preparing' | 'delivered' | 'cancelled';
 
 export type LedgerEntryType =
-  'initial' | 'purchase' | 'mission_reward' | 'refund' | 'manual_adjustment';
+  | 'initial'
+  | 'purchase'
+  | 'mission_reward'
+  | 'refund'
+  | 'manual_adjustment';
 
 export type StockStatus = 'available' | 'low' | 'out';
+
+export type TimestampValue = string | number;
 
 export interface TeamDoc {
   id: string;
@@ -36,17 +22,9 @@ export interface TeamDoc {
   balance: IntegerCredits;
   missionsCompleted: number;
   purchasesCompleted?: number;
-  lastOrderAt: Timestamp | null;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
-}
-
-export interface TeamSecurityDoc {
-  codeHash: string;
-  failedAttempts: number;
-  lastFailedAt: Timestamp | null;
-  lockoutUntil: Timestamp | null;
-  updatedAt: Timestamp;
+  lastOrderAt: TimestampValue | null;
+  createdAt: TimestampValue;
+  updatedAt: TimestampValue;
 }
 
 export interface ProductDoc {
@@ -60,15 +38,15 @@ export interface ProductDoc {
   sortOrder: number;
   imageKey: string;
   imageUrl: string | null;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampValue;
+  updatedAt: TimestampValue;
 }
 
 export interface InventoryDoc {
   productId: string;
   stock: number;
   initialStock: number;
-  updatedAt: Timestamp;
+  updatedAt: TimestampValue;
 }
 
 export interface OrderItemSnapshot {
@@ -88,14 +66,8 @@ export interface OrderDoc {
   total: IntegerCredits;
   status: OrderStatus;
   orderNumber: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
-}
-
-export interface OrderNumberDoc {
-  orderId: string;
-  teamId: string;
-  createdAt: Timestamp;
+  createdAt: TimestampValue;
+  updatedAt: TimestampValue;
 }
 
 export interface LedgerEntryDoc {
@@ -106,7 +78,7 @@ export interface LedgerEntryDoc {
   reason: string;
   orderId: string | null;
   createdBy: string;
-  createdAt: Timestamp;
+  createdAt: TimestampValue;
 }
 
 export interface ArkProgressRule {
@@ -121,7 +93,7 @@ export interface SettingsDoc {
   catalogVersion: number;
   leaderboardEnabled: boolean;
   arkProgressRule: ArkProgressRule;
-  updatedAt: Timestamp;
+  updatedAt: TimestampValue;
 }
 
 export interface LeaderboardEntry {
@@ -129,11 +101,6 @@ export interface LeaderboardEntry {
   teamName: string;
   arkLevel: number;
   missionsCompleted: number;
-}
-
-export interface LeaderboardSummaryDoc {
-  entries: LeaderboardEntry[];
-  updatedAt: Timestamp;
 }
 
 export interface AuditLogDoc {
@@ -144,15 +111,7 @@ export interface AuditLogDoc {
   targetType: string;
   targetId: string;
   details: Record<string, unknown>;
-  createdAt: Timestamp;
-}
-
-export interface RateLimitDoc {
-  scope: 'ip' | 'device';
-  keyHash: string;
-  failedAttempts: number;
-  lockoutUntil: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: TimestampValue;
 }
 
 export function isIntegerCredits(value: unknown): value is IntegerCredits {

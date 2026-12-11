@@ -1,5 +1,5 @@
 import { sanitizeImageUrl } from '../../lib/safeUrl';
-import type { ProductCategory } from '../../types/firestore';
+import type { ProductCategory } from '../../types/models';
 
 export interface CatalogProduct {
   id: string;

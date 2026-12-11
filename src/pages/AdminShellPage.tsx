@@ -1,22 +1,3 @@
-/**
- * Read budget (Organizer Control Center):
- * - Initial mount: 1 point read (`settings/global`) + bounded `teams` (`limit(200)`) + bounded `products` (`limit(100)`) + bounded `inventory` (`limit(100)`).
- * - Live queue: exactly 1 `onSnapshot` listener on `orders` (`orderBy('createdAt', 'desc')`, `limit(50)`), cleanly unsubscribed when leaving `/admin`.
- * - Audit log: 0 reads until tab opened; strictly paginated `getDocs` (`limit(25)`), never live.
- * - Team ledger: 0 reads until opened; strictly paginated `getDocs` (`limit(20)`).
- */
-
-import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  type QueryDocumentSnapshot,
-} from 'firebase/firestore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AdminAuditTab } from '../components/admin/AdminAuditTab';
 import { AdminDashboardTab, type AdminTabKey } from '../components/admin/AdminDashboardTab';
@@ -37,16 +18,16 @@ import {
 import { SceneBackground } from '../components/SceneBackground';
 import { SkyThemeToggle } from '../components/SkyThemeToggle';
 import { Badge, Button, Skeleton, ToastViewport, type ToastItem } from '../components/ui';
-import { useTeamSession } from '../features/auth/TeamSessionContext';
-import { getFirebaseDb } from '../lib/firebase';
 import {
-  COLLECTIONS,
-  SETTINGS_DOC_ID,
-  type OrderDoc,
-  type ProductDoc,
-  type SettingsDoc,
-  type TeamDoc,
-} from '../types/firestore';
+  fetchAdminBootstrap,
+  fetchAdminCatalogAndInventory,
+  fetchAdminOrdersPage,
+  fetchAdminTeams,
+  type CursorToken,
+} from '../features/admin/adminClient';
+import { useTeamSession } from '../features/auth/TeamSessionContext';
+import { subscribeServerEvents } from '../lib/api';
+import type { OrderDoc, ProductDoc, SettingsDoc, TeamDoc } from '../types/models';
 
 const INITIAL_SETTINGS: SettingsDoc = {
   storeOpen: true,
@@ -58,7 +39,7 @@ const INITIAL_SETTINGS: SettingsDoc = {
     missionsPerLayer: 1,
     includePurchases: false,
   },
-  updatedAt: { toDate: () => new Date(), toMillis: () => Date.now() } as SettingsDoc['updatedAt'],
+  updatedAt: new Date().toISOString(),
 };
 
 const TABS: Array<{ key: AdminTabKey; label: string; shortLabel: string }> = [
@@ -85,7 +66,7 @@ function TabIcon({ tabKey, size = 18 }: { tabKey: AdminTabKey; size?: number }) 
 }
 
 export function AdminShellPage() {
-  const { user, logout } = useTeamSession();
+  const { adminEmail, logout } = useTeamSession();
   const [activeTab, setActiveTab] = useState<AdminTabKey>('dashboard');
 
   const [initialLoading, setInitialLoading] = useState(true);
@@ -102,12 +83,10 @@ export function AdminShellPage() {
     Record<string, SessionIssuedCode>
   >({});
 
-  // Single bounded live orders listener (limit 50)
+  // Live orders window (newest 50)
   const [liveOrders, setLiveOrders] = useState<OrderDoc[]>([]);
   const [liveOrdersLoading, setLiveOrdersLoading] = useState(true);
-  const [lastLiveOrderCursor, setLastLiveOrderCursor] = useState<QueryDocumentSnapshot | null>(
-    null,
-  );
+  const [lastLiveOrderCursor, setLastLiveOrderCursor] = useState<CursorToken | null>(null);
   const [hasMoreThanLiveLimit, setHasMoreThanLiveLimit] = useState(false);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -129,59 +108,6 @@ export function AdminShellPage() {
     }, 4500);
   }, []);
 
-  const readAdminTeams = useCallback(async (): Promise<TeamDoc[]> => {
-    const db = getFirebaseDb();
-    const snap = await getDocs(
-      query(collection(db, COLLECTIONS.TEAMS), orderBy('name', 'asc'), limit(200)),
-    );
-    return snap.docs.map((d) => ({
-      ...(d.data() as Omit<TeamDoc, 'id'>),
-      id: d.id,
-    }));
-  }, []);
-
-  const readAdminCatalogAndInventory = useCallback(async (): Promise<{
-    products: ProductDoc[];
-    stockMap: Record<string, number>;
-  }> => {
-    const db = getFirebaseDb();
-    const [prodSnap, invSnap] = await Promise.all([
-      getDocs(query(collection(db, COLLECTIONS.PRODUCTS), orderBy('sortOrder', 'asc'), limit(100))),
-      getDocs(query(collection(db, COLLECTIONS.INVENTORY), limit(100))),
-    ]);
-
-    const loadedProducts: ProductDoc[] = prodSnap.docs.map((d) => ({
-      ...(d.data() as Omit<ProductDoc, 'id'>),
-      id: d.id,
-    }));
-    const stockMap: Record<string, number> = {};
-    for (const invDoc of invSnap.docs) {
-      const val = invDoc.get('stock');
-      stockMap[invDoc.id] =
-        typeof val === 'number' && Number.isFinite(val) ? Math.max(0, Math.floor(val)) : 0;
-    }
-
-    return { products: loadedProducts, stockMap };
-  }, []);
-
-  const readAdminSettings = useCallback(async (): Promise<Partial<SettingsDoc> | null> => {
-    const db = getFirebaseDb();
-    const snap = await getDoc(doc(db, COLLECTIONS.SETTINGS, SETTINGS_DOC_ID));
-    if (!snap.exists()) return null;
-    return snap.data() as Partial<SettingsDoc>;
-  }, []);
-
-  const fetchTeams = useCallback(async () => {
-    const loaded = await readAdminTeams();
-    setTeams(loaded);
-  }, [readAdminTeams]);
-
-  const fetchCatalogAndInventory = useCallback(async () => {
-    const { products: loadedProducts, stockMap } = await readAdminCatalogAndInventory();
-    setProducts(loadedProducts);
-    setStockByProductId(stockMap);
-  }, [readAdminCatalogAndInventory]);
-
   const applyFetchedSettings = useCallback((raw: Partial<SettingsDoc> | null) => {
     if (!raw) return;
     setSettings((prev) => ({
@@ -196,18 +122,41 @@ export function AdminShellPage() {
     }));
   }, []);
 
+  const fetchTeams = useCallback(async () => {
+    const res = await fetchAdminTeams();
+    setTeams(res.teams ?? []);
+  }, []);
+
+  const fetchCatalogAndInventory = useCallback(async () => {
+    const res = await fetchAdminCatalogAndInventory();
+    setProducts(res.products ?? []);
+    setStockByProductId(res.stockByProductId ?? {});
+  }, []);
+
+  const refreshLiveOrders = useCallback(async () => {
+    try {
+      const res = await fetchAdminOrdersPage(50, null);
+      setLiveOrders(res.orders ?? []);
+      setLastLiveOrderCursor(res.nextCursor ?? null);
+      setHasMoreThanLiveLimit(Boolean(res.hasMore));
+      setLiveOrdersLoading(false);
+    } catch {
+      setLiveOrdersLoading(false);
+    }
+  }, []);
+
   const refreshAllStatic = useCallback(async () => {
     setRefreshingAll(true);
     try {
-      const [rawSettings, loadedTeams, catalogData] = await Promise.all([
-        readAdminSettings(),
-        readAdminTeams(),
-        readAdminCatalogAndInventory(),
-      ]);
-      applyFetchedSettings(rawSettings);
-      setTeams(loadedTeams);
-      setProducts(catalogData.products);
-      setStockByProductId(catalogData.stockMap);
+      const data = await fetchAdminBootstrap();
+      applyFetchedSettings(data.settings);
+      setTeams(data.teams ?? []);
+      setProducts(data.products ?? []);
+      setStockByProductId(data.stockByProductId ?? {});
+      setLiveOrders(data.liveOrders ?? []);
+      setLastLiveOrderCursor(data.lastOrderCursor ?? null);
+      setHasMoreThanLiveLimit(Boolean(data.hasMoreOrders));
+      setLiveOrdersLoading(false);
       setSettingsSyncKey((k) => k + 1);
     } catch {
       notify('تعذر تحديث بعض بيانات لوحة التحكم.', 'error');
@@ -215,28 +164,27 @@ export function AdminShellPage() {
       setInitialLoading(false);
       setRefreshingAll(false);
     }
-  }, [
-    readAdminSettings,
-    readAdminTeams,
-    readAdminCatalogAndInventory,
-    applyFetchedSettings,
-    notify,
-  ]);
+  }, [applyFetchedSettings, notify]);
 
-  // Initial static load (bounded getDocs, state updates only inside async continuation)
+  // Initial bootstrap load
   useEffect(() => {
     let mounted = true;
-    void Promise.all([readAdminSettings(), readAdminTeams(), readAdminCatalogAndInventory()])
-      .then(([rawSettings, loadedTeams, catalogData]) => {
+    void fetchAdminBootstrap()
+      .then((data) => {
         if (!mounted) return;
-        applyFetchedSettings(rawSettings);
-        setTeams(loadedTeams);
-        setProducts(catalogData.products);
-        setStockByProductId(catalogData.stockMap);
+        applyFetchedSettings(data.settings);
+        setTeams(data.teams ?? []);
+        setProducts(data.products ?? []);
+        setStockByProductId(data.stockByProductId ?? {});
+        setLiveOrders(data.liveOrders ?? []);
+        setLastLiveOrderCursor(data.lastOrderCursor ?? null);
+        setHasMoreThanLiveLimit(Boolean(data.hasMoreOrders));
+        setLiveOrdersLoading(false);
         setSettingsSyncKey((k) => k + 1);
       })
       .catch(() => {
         if (mounted) {
+          setLiveOrdersLoading(false);
           notify('تعذر تحديث بعض بيانات لوحة التحكم.', 'error');
         }
       })
@@ -249,13 +197,7 @@ export function AdminShellPage() {
     return () => {
       mounted = false;
     };
-  }, [
-    readAdminSettings,
-    readAdminTeams,
-    readAdminCatalogAndInventory,
-    applyFetchedSettings,
-    notify,
-  ]);
+  }, [applyFetchedSettings, notify]);
 
   // Wipe RAM-only generated team codes immediately when leaving admin screen
   useEffect(() => {
@@ -264,39 +206,31 @@ export function AdminShellPage() {
     };
   }, []);
 
-  // Single bounded live listener on newest 50 orders; strictly unsubscribed on unmount
+  // Subscribe to SSE live events + visible-tab 10s fallback poll
   useEffect(() => {
-    const db = getFirebaseDb();
-    const ordersQuery = query(
-      collection(db, COLLECTIONS.ORDERS),
-      orderBy('createdAt', 'desc'),
-      limit(50),
-    );
+    const unsubscribeSse = subscribeServerEvents({
+      onOrdersUpdated: () => {
+        void refreshLiveOrders();
+      },
+      onTeamUpdated: () => {
+        void fetchTeams().catch(() => undefined);
+      },
+      onSettingsUpdated: () => {
+        void fetchCatalogAndInventory().catch(() => undefined);
+      },
+    });
 
-    const unsubscribe = onSnapshot(
-      ordersQuery,
-      (snapshot) => {
-        const docs: OrderDoc[] = snapshot.docs.map((d) => ({
-          ...(d.data() as Omit<OrderDoc, 'id'>),
-          id: d.id,
-        }));
-        setLiveOrders(docs);
-        setLastLiveOrderCursor(
-          snapshot.docs.length > 0 ? snapshot.docs[snapshot.docs.length - 1] : null,
-        );
-        setHasMoreThanLiveLimit(snapshot.docs.length === 50);
-        setLiveOrdersLoading(false);
-      },
-      () => {
-        setLiveOrdersLoading(false);
-        notify('تعذر ربط طابور الطلبات الحي حالياً.', 'error');
-      },
-    );
+    const pollId = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void refreshLiveOrders();
+      }
+    }, 10_000);
 
     return () => {
-      unsubscribe();
+      unsubscribeSse();
+      window.clearInterval(pollId);
     };
-  }, [notify]);
+  }, [refreshLiveOrders, fetchTeams, fetchCatalogAndInventory]);
 
   const waitingOrdersBadge = liveOrders.filter(
     (o) => o.status === 'new' || o.status === 'preparing',
@@ -353,12 +287,12 @@ export function AdminShellPage() {
               <p className="truncate font-display text-base font-bold text-[var(--text-primary)]">
                 مركز قيادة المنظمين
               </p>
-              {user?.email && (
+              {adminEmail && (
                 <p
                   dir="ltr"
                   className="hidden truncate font-mono text-[11px] text-[var(--text-secondary)] sm:block"
                 >
-                  {user.email}
+                  {adminEmail}
                 </p>
               )}
             </div>
@@ -433,7 +367,7 @@ export function AdminShellPage() {
         </nav>
       </header>
 
-      {/* Main Organizer Content (bottom padded on mobile so fixed tab bar never covers actions) */}
+      {/* Main Organizer Content */}
       <main className="relative z-[var(--z-content)] mx-auto w-full max-w-6xl px-4 pt-5 pb-24 sm:px-6 md:pb-12 lg:px-8">
         {initialLoading ? (
           <div className="space-y-4">
@@ -466,6 +400,7 @@ export function AdminShellPage() {
                 liveOrdersLoading={liveOrdersLoading}
                 lastLiveOrderCursor={lastLiveOrderCursor}
                 hasMoreThanLiveLimit={hasMoreThanLiveLimit}
+                onRefreshLiveOrders={refreshLiveOrders}
                 onNotify={notify}
               />
             )}
@@ -498,7 +433,7 @@ export function AdminShellPage() {
         )}
       </main>
 
-      {/* Phone-first Thumb Bottom Tab Bar (< 15% viewport sticky height, no-print) */}
+      {/* Phone-first Thumb Bottom Tab Bar */}
       <nav
         aria-label="التنقل السريع للمنظم"
         className="no-print fixed inset-x-0 bottom-0 z-[var(--z-header)] grid h-16 grid-cols-5 border-t border-[var(--border-wood-hairline)] bg-[var(--surface-header)] backdrop-blur-md md:hidden"

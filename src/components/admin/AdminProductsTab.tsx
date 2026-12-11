@@ -12,7 +12,7 @@ import {
   type CsvParseResult,
 } from '../../features/admin/csvProducts';
 import { PRODUCT_CATEGORIES } from '../../features/store/categories';
-import type { ProductCategory, ProductDoc } from '../../types/firestore';
+import type { ProductCategory, ProductDoc } from '../../types/models';
 import {
   EditIcon,
   EyeIcon,

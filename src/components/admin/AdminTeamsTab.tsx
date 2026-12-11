@@ -1,13 +1,3 @@
-import {
-  collection,
-  getDocs,
-  limit,
-  orderBy,
-  query,
-  startAfter,
-  where,
-  type QueryDocumentSnapshot,
-} from 'firebase/firestore';
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   adminAdjustCredit,
@@ -15,11 +5,12 @@ import {
   adminRegenerateTeamCode,
   adminSetTeamActive,
   adminUpdateTeamName,
+  fetchAdminTeamLedger,
   formatAdminCallableError,
+  type CursorToken,
 } from '../../features/admin/adminClient';
 import { formatArabicTimestamp, getLedgerTypeLabel } from '../../features/orders/orderDisplay';
-import { getFirebaseDb } from '../../lib/firebase';
-import { COLLECTIONS, type LedgerEntryDoc, type TeamDoc } from '../../types/firestore';
+import type { LedgerEntryDoc, TeamDoc } from '../../types/models';
 import {
   CheckIcon,
   CoinIcon,
@@ -102,7 +93,7 @@ export function AdminTeamsTab({
   // Full Team Ledger modal
   const [ledgerTeam, setLedgerTeam] = useState<TeamDoc | null>(null);
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntryDoc[]>([]);
-  const [ledgerLastDoc, setLedgerLastDoc] = useState<QueryDocumentSnapshot | null>(null);
+  const [ledgerCursor, setLedgerCursor] = useState<CursorToken | null>(null);
   const [ledgerHasMore, setLedgerHasMore] = useState(false);
   const [ledgerLoading, setLedgerLoading] = useState(false);
 
@@ -205,6 +196,7 @@ export function AdminTeamsTab({
         active: newTeamActive,
       });
 
+      const nowIso = new Date().toISOString();
       const createdTeam: TeamDoc = {
         id: res.teamId,
         name: res.name,
@@ -213,8 +205,8 @@ export function AdminTeamsTab({
         missionsCompleted: 0,
         purchasesCompleted: 0,
         lastOrderAt: null,
-        createdAt: { toDate: () => new Date(), toMillis: () => Date.now() } as TeamDoc['createdAt'],
-        updatedAt: { toDate: () => new Date(), toMillis: () => Date.now() } as TeamDoc['updatedAt'],
+        createdAt: nowIso,
+        updatedAt: nowIso,
       };
 
       onTeamCreated(createdTeam, res.code);
@@ -308,24 +300,18 @@ export function AdminTeamsTab({
     }
   };
 
-  const loadLedgerPage = async (team: TeamDoc, cursor: QueryDocumentSnapshot | null) => {
+  const loadLedgerPage = async (team: TeamDoc, cursor: CursorToken | null) => {
     setLedgerLoading(true);
     try {
-      const db = getFirebaseDb();
-      const constraints = [
-        where('teamId', '==', team.id),
-        orderBy('createdAt', 'desc'),
-        ...(cursor ? [startAfter(cursor)] : []),
-        limit(LEDGER_PAGE_SIZE),
-      ];
-      const snap = await getDocs(query(collection(db, COLLECTIONS.LEDGER), ...constraints));
-      const docs: LedgerEntryDoc[] = snap.docs.map((d) => ({
-        ...(d.data() as Omit<LedgerEntryDoc, 'id'>),
-        id: d.id,
-      }));
-      setLedgerEntries((prev) => (cursor ? [...prev, ...docs] : docs));
-      setLedgerLastDoc(snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null);
-      setLedgerHasMore(snap.docs.length === LEDGER_PAGE_SIZE);
+      const res = await fetchAdminTeamLedger(team.id, LEDGER_PAGE_SIZE, cursor);
+      const docs = res.entries ?? [];
+      setLedgerEntries((prev) => {
+        if (!cursor) return docs;
+        const seen = new Set(prev.map((entry) => entry.id));
+        return [...prev, ...docs.filter((entry) => !seen.has(entry.id))];
+      });
+      setLedgerCursor(res.nextCursor ?? null);
+      setLedgerHasMore(Boolean(res.hasMore));
     } catch {
       onNotify('تعذر تحميل سجل حركات الطليعة.', 'error');
     } finally {
@@ -336,7 +322,7 @@ export function AdminTeamsTab({
   const openLedgerModal = (team: TeamDoc) => {
     setLedgerTeam(team);
     setLedgerEntries([]);
-    setLedgerLastDoc(null);
+    setLedgerCursor(null);
     setLedgerHasMore(false);
     void loadLedgerPage(team, null);
   };
@@ -536,7 +522,7 @@ export function AdminTeamsTab({
         </div>
       </div>
 
-      {/* Teams Cards Grid (Mobile-first field layout) */}
+      {/* Teams Cards Grid */}
       {filteredTeams.length === 0 ? (
         <Card variant="cream" className="py-10 text-center text-sm text-[var(--text-secondary)]">
           {teams.length === 0
@@ -874,7 +860,7 @@ export function AdminTeamsTab({
                 variant="outline"
                 size="sm"
                 loading={ledgerLoading}
-                onClick={() => void loadLedgerPage(ledgerTeam, ledgerLastDoc)}
+                onClick={() => void loadLedgerPage(ledgerTeam, ledgerCursor)}
               >
                 تحميل حركات أقدم
               </Button>
