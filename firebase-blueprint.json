@@ -1,0 +1,245 @@
+{
+  "entities": {
+    "Team": {
+      "title": "Team",
+      "description": "Operational team record readable by the owning team without sensitive auth fields.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "active": { "type": "boolean" },
+        "balance": { "type": "integer" },
+        "missionsCompleted": { "type": "integer" },
+        "purchasesCompleted": { "type": "integer" },
+        "lastOrderAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "active", "balance", "missionsCompleted", "createdAt", "updatedAt"]
+    },
+    "TeamSecurity": {
+      "title": "TeamSecurity",
+      "description": "Server-only private team security subdocument storing hashed secret code and lockout metadata.",
+      "type": "object",
+      "properties": {
+        "codeHash": { "type": "string", "minLength": 32, "maxLength": 256 },
+        "failedAttempts": { "type": "integer" },
+        "lastFailedAt": { "type": "string", "format": "date-time" },
+        "lockoutUntil": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["codeHash", "failedAttempts", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Static pioneering supply catalog item (never mutated by purchases).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "category": { "type": "string", "enum": ["ropes", "poles", "tools", "hardware", "other"] },
+        "price": { "type": "integer" },
+        "maxPerOrder": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "imageKey": { "type": "string", "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "category",
+        "price",
+        "maxPerOrder",
+        "active",
+        "sortOrder",
+        "imageKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Inventory": {
+      "title": "Inventory",
+      "description": "Per-product stock count updated atomically by Cloud Functions.",
+      "type": "object",
+      "properties": {
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "stock": { "type": "integer" },
+        "initialStock": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["productId", "stock", "initialStock", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Purchase order with server-computed snapshot prices, totals, and idempotency-derived ID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "idempotencyKey": { "type": "string", "minLength": 36, "maxLength": 64 },
+        "items": { "type": "array" },
+        "total": { "type": "integer" },
+        "status": { "type": "string", "enum": ["new", "preparing", "delivered", "cancelled"] },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "teamId",
+        "teamName",
+        "idempotencyKey",
+        "items",
+        "total",
+        "status",
+        "orderNumber",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderNumber": {
+      "title": "OrderNumber",
+      "description": "Create-only uniqueness reservation document for issued human-friendly order numbers.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "teamId", "createdAt"]
+    },
+    "LedgerEntry": {
+      "title": "LedgerEntry",
+      "description": "Append-only integer credit ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "teamId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": {
+          "type": "string",
+          "enum": ["initial", "purchase", "mission_reward", "refund", "manual_adjustment"]
+        },
+        "amount": { "type": "integer" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "teamId", "type", "amount", "reason", "createdBy", "createdAt"]
+    },
+    "Settings": {
+      "title": "Settings",
+      "description": "Global workshop configuration and catalogVersion marker.",
+      "type": "object",
+      "properties": {
+        "storeOpen": { "type": "boolean" },
+        "eventName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "handoutPointText": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "catalogVersion": { "type": "integer" },
+        "leaderboardEnabled": { "type": "boolean" },
+        "arkProgressRule": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "storeOpen",
+        "eventName",
+        "handoutPointText",
+        "catalogVersion",
+        "leaderboardEnabled",
+        "arkProgressRule",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardSummary": {
+      "title": "LeaderboardSummary",
+      "description": "Single server-maintained ranking summary document.",
+      "type": "object",
+      "properties": {
+        "entries": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["entries", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin action audit trail.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 180 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "details": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "action", "actorUid", "targetType", "targetId", "createdAt"]
+    },
+    "RateLimit": {
+      "title": "RateLimit",
+      "description": "Server-only login lockout record written when rate limiting triggers a lockout.",
+      "type": "object",
+      "properties": {
+        "scope": { "type": "string", "enum": ["ip", "device"] },
+        "keyHash": { "type": "string", "minLength": 16, "maxLength": 128 },
+        "failedAttempts": { "type": "integer" },
+        "lockoutUntil": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["scope", "keyHash", "failedAttempts", "lockoutUntil", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Team public-to-owner state (balance, name, active)."
+    },
+    "/teams/{teamId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/TeamSecurity" },
+      "description": "Private team auth/lockout subcollection; admin/server only."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Static pioneering product catalog."
+    },
+    "/inventory/{productId}": {
+      "schema": { "$ref": "#/entities/Inventory" },
+      "description": "Separated mutable product stock counts."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Team purchase orders."
+    },
+    "/orderNumbers/{orderNumber}": {
+      "schema": { "$ref": "#/entities/OrderNumber" },
+      "description": "Unique human-friendly order number reservations."
+    },
+    "/ledger/{entryId}": {
+      "schema": { "$ref": "#/entities/LedgerEntry" },
+      "description": "Append-only credit ledger entries."
+    },
+    "/settings/{docId}": {
+      "schema": { "$ref": "#/entities/Settings" },
+      "description": "Global workshop settings document at /settings/global."
+    },
+    "/leaderboard/{docId}": {
+      "schema": { "$ref": "#/entities/LeaderboardSummary" },
+      "description": "Single summary ranking document at /leaderboard/summary."
+    },
+    "/auditLog/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Admin action audit log."
+    },
+    "/rateLimits/{limitId}": {
+      "schema": { "$ref": "#/entities/RateLimit" },
+      "description": "Login lockout tracking records."
+    }
+  }
+}

@@ -1,0 +1,114 @@
+@import 'tailwindcss';
+@custom-variant dark (&:where(.dark, .dark *));
+@import './styles/tokens.css';
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--text-primary);
+    background-color: var(--surface-page);
+    direction: rtl;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    background-color: var(--surface-page);
+    color: var(--text-primary);
+    transition:
+      background-color 500ms var(--ease-ark),
+      color 300ms var(--ease-ark);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  /* Tabular numerals for balances, prices, and quantities */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Accessible focus ring using brass accent */
+  :focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 2px;
+  }
+}
+
+/* Subtle wood plank & adaptive parchment/midnight-deck surface utilities */
+.surface-cream-card {
+  background-color: var(--surface-card);
+  background-image: linear-gradient(
+    180deg,
+    var(--surface-card-gradient-top) 0%,
+    var(--surface-card-gradient-bottom) 100%
+  );
+  border: 1px solid var(--border-wood-hairline);
+  box-shadow: var(--shadow-card);
+  transition:
+    background-color 400ms var(--ease-ark),
+    border-color 400ms var(--ease-ark),
+    color 300ms var(--ease-ark);
+}
+
+.surface-wood-panel {
+  background-color: var(--surface-wood);
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(184, 104, 59, 0.08) 0px,
+    rgba(184, 104, 59, 0.08) 2px,
+    transparent 2px,
+    transparent 34px
+  );
+  border: 1px solid var(--border-cream-hairline);
+  box-shadow: var(--shadow-wood);
+  color: var(--color-cream);
+  transition:
+    background-color 400ms var(--ease-ark),
+    border-color 400ms var(--ease-ark);
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1c1208 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet-root {
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+    max-width: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .print-code-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1.5px solid #4a2d16 !important;
+    background: #ffffff !important;
+    color: #1c1208 !important;
+  }
+}

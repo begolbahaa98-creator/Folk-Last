@@ -1,0 +1,133 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global fail-closed default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.role == 'admin';
+    }
+
+    function isTeam() {
+      return isSignedIn() &&
+        request.auth.token.role == 'team' &&
+        request.auth.token.teamId is string &&
+        request.auth.token.teamId.size() >= 1 &&
+        request.auth.token.teamId.size() <= 128;
+    }
+
+    function isTeamOwner(teamId) {
+      return isTeam() && request.auth.token.teamId == teamId;
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Teams: owning team can read its own document (never containing codeHash); admin can read all
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId) && (
+        isAdmin() ||
+        (isTeamOwner(teamId) && !('codeHash' in resource.data))
+      );
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+
+      // Private team security metadata (codeHash, failedAttempts, lockoutUntil)
+      match /private/{docId} {
+        allow get: if isValidId(teamId) && isValidId(docId) && isAdmin();
+        allow list: if isAdmin();
+        allow create, update, delete: if false;
+      }
+    }
+
+    // Catalog products: teams can only read/list active products; admin can read all
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (
+        isAdmin() ||
+        (isTeam() && resource.data.active == true)
+      );
+      allow list: if isAdmin() || (isTeam() && resource.data.active == true);
+      allow create, update, delete: if false;
+    }
+
+    // Separated inventory stock: readable by signed-in teams and admin; writable only by Cloud Functions
+    match /inventory/{productId} {
+      allow get: if isValidId(productId) && (isAdmin() || isTeam());
+      allow list: if isAdmin() || isTeam();
+      allow create, update, delete: if false;
+    }
+
+    // Orders: teams can read/list only orders with matching teamId; admin can read all
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isTeam() && resource.data.teamId == request.auth.token.teamId)
+      );
+      allow list: if isAdmin() || (isTeam() && resource.data.teamId == request.auth.token.teamId);
+      allow create, update, delete: if false;
+    }
+
+    // Append-only credit ledger: teams can read/list only their own entries; admin can read all
+    match /ledger/{entryId} {
+      allow get: if isValidId(entryId) && (
+        isAdmin() ||
+        (isTeam() && resource.data.teamId == request.auth.token.teamId)
+      );
+      allow list: if isAdmin() || (isTeam() && resource.data.teamId == request.auth.token.teamId);
+      allow create, update, delete: if false;
+    }
+
+    // Global settings document: teams can get /settings/global; admin can read all
+    match /settings/{docId} {
+      allow get: if isValidId(docId) && (isAdmin() || (isTeam() && docId == 'global'));
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Leaderboard summary document: teams can read when leaderboardEnabled is true; admin can read all
+    match /leaderboard/{docId} {
+      allow get: if isValidId(docId) && (
+        isAdmin() ||
+        (
+          isTeam() &&
+          docId == 'summary' &&
+          get(/databases/$(database)/documents/settings/global).data.leaderboardEnabled == true
+        )
+      );
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Unique order number reservation documents: admin-read only
+    match /orderNumbers/{orderNumber} {
+      allow get: if isValidId(orderNumber) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Admin audit log: admin-read only
+    match /auditLog/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // Rate-limit lockout records: admin-read only
+    match /rateLimits/{limitId} {
+      allow get: if isValidId(limitId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+  }
+}

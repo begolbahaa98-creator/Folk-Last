@@ -1,0 +1,371 @@
+:root {
+  /* Noah's Ark Raw Brand Palette */
+  --color-sky-top: #b9c4e6;
+  --color-sky-horizon: #edeff5;
+
+  --color-sea-horizon: #5c9aa0;
+  --color-sea-mid: #3a727b;
+  --color-sea-deep: #1f4e5a;
+
+  --color-wood-light: #b8683b;
+  --color-wood-mid: #9a4f2b;
+  --color-wood-dark: #6b341c;
+  --color-wood-hull: #472111;
+
+  --color-cream: #f3e7d0;
+  --color-cream-soft: #fbf5e8;
+  --color-cream-muted: #e5d4b5;
+
+  --color-ink: #1e2b33;
+  --color-ink-muted: #4b5c66;
+
+  --color-brass: #c99a3e;
+  --color-brass-hover: #b3842b;
+  --color-brass-soft: rgba(201, 154, 62, 0.16);
+
+  /* Semantic Palette (Day) */
+  --color-success: #2b6b52;
+  --color-success-bg: rgba(43, 107, 82, 0.12);
+  --color-warning: #9c6118;
+  --color-warning-bg: rgba(156, 97, 24, 0.14);
+  --color-danger: #94322b;
+  --color-danger-bg: rgba(148, 50, 43, 0.12);
+
+  /* Adaptive Semantic Surfaces & Typography (Day) */
+  --surface-page: #edeff5;
+  --surface-header: rgba(237, 239, 245, 0.82);
+  --surface-card: rgba(243, 231, 208, 0.94);
+  --surface-card-gradient-top: rgba(255, 255, 255, 0.36);
+  --surface-card-gradient-bottom: rgba(230, 213, 182, 0.14);
+  --surface-card-alt: rgba(251, 245, 232, 0.96);
+  --surface-cream-card: rgba(251, 245, 232, 0.96);
+  --surface-cream-solid: #fbf5e8;
+  --surface-cream-muted: #e5d4b5;
+  --surface-wood: #6b341c;
+  --surface-wood-inset: rgba(30, 43, 51, 0.22);
+  --surface-verse-bar: rgba(71, 33, 17, 0.94);
+  --surface-modal-backdrop: rgba(30, 43, 51, 0.58);
+  --surface-skeleton: rgba(229, 212, 181, 0.78);
+  --surface-skeleton-sheen: rgba(251, 245, 232, 0.72);
+  --surface-ghost-hover: rgba(107, 52, 28, 0.08);
+
+  --text-primary: #1e2b33;
+  --text-secondary: #4b5c66;
+  --text-accent-wood: #6b341c;
+  --text-accent-mid: #9a4f2b;
+  --text-on-brass: #1e2b33;
+
+  --border-wood: rgba(107, 52, 28, 0.36);
+  --border-wood-hairline: rgba(107, 52, 28, 0.22);
+  --border-cream-hairline: rgba(243, 231, 208, 0.22);
+  --border-brass: rgba(201, 154, 62, 0.55);
+
+  /* Adaptive Scene Colors (Day) */
+  --wave-1: #5c9aa0;
+  --wave-2: #3d7780;
+  --wave-3: #2a616c;
+  --wave-4: #1f4e5a;
+  --wave-crest-1: rgba(130, 187, 192, 0.34);
+  --wave-crest-2: rgba(124, 180, 186, 0.22);
+  --ark-roof-fill: #b8683b;
+  --ark-sheer-fill: #b8683b;
+  --ark-cabin-fill: #9a4f2b;
+  --ark-hull-fill: #9a4f2b;
+  --ark-hull-shadow: #6b341c;
+  --ark-window-fill: #472111;
+  --ark-window-glow: 0;
+  --ark-prog-bg: linear-gradient(
+    180deg,
+    rgba(185, 196, 230, 0.28) 0%,
+    rgba(243, 231, 208, 0.68) 66%,
+    rgba(92, 154, 160, 0.26) 67%,
+    rgba(31, 78, 90, 0.34) 100%
+  );
+  --ark-blueprint-stroke: rgba(107, 52, 28, 0.22);
+  --ark-mast-stroke: #472111;
+  --ark-rigging-stroke: #6b341c;
+
+  /* Typography */
+  --font-display: 'Reem Kufi', 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --font-sans: 'IBM Plex Sans Arabic', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Radii */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-card: 0 8px 24px -6px rgba(31, 78, 90, 0.16), 0 2px 6px rgba(30, 43, 51, 0.08);
+  --shadow-elevated: 0 18px 40px -12px rgba(30, 43, 51, 0.26), 0 4px 12px rgba(30, 43, 51, 0.12);
+  --shadow-brass: 0 4px 14px rgba(201, 154, 62, 0.32);
+  --shadow-wood: 0 4px 14px rgba(71, 33, 17, 0.28);
+
+  /* Z-Index Layers */
+  --z-scene: 0;
+  --z-content: 10;
+  --z-header: 20;
+  --z-verse-bar: 30;
+  --z-modal: 40;
+  --z-toast: 50;
+
+  /* Motion Durations & Easing */
+  --duration-fast: 140ms;
+  --duration-normal: 200ms;
+  --duration-slow: 420ms;
+  --ease-ark: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Layout Safe Offset for VerseBar */
+  --verse-bar-height: 3.25rem;
+}
+
+:root.dark {
+  /* Semantic Palette (Night) */
+  --color-success: #6bd4a8;
+  --color-success-bg: rgba(43, 107, 82, 0.28);
+  --color-warning: #f1bd68;
+  --color-warning-bg: rgba(201, 154, 62, 0.22);
+  --color-danger: #f08a82;
+  --color-danger-bg: rgba(148, 50, 43, 0.3);
+
+  /* Adaptive Semantic Surfaces & Typography (Night) */
+  --surface-page: #0c1d2e;
+  --surface-header: rgba(10, 21, 33, 0.84);
+  --surface-card: rgba(18, 33, 47, 0.92);
+  --surface-card-gradient-top: rgba(185, 196, 230, 0.06);
+  --surface-card-gradient-bottom: rgba(8, 16, 26, 0.24);
+  --surface-card-alt: rgba(25, 44, 61, 0.94);
+  --surface-cream-card: rgba(25, 44, 61, 0.94);
+  --surface-cream-solid: #1b3146;
+  --surface-cream-muted: #223b50;
+  --surface-wood: #4c2313;
+  --surface-wood-inset: rgba(8, 17, 27, 0.45);
+  --surface-verse-bar: rgba(28, 15, 10, 0.95);
+  --surface-modal-backdrop: rgba(6, 13, 21, 0.72);
+  --surface-skeleton: rgba(34, 59, 80, 0.78);
+  --surface-skeleton-sheen: rgba(243, 231, 208, 0.12);
+  --surface-ghost-hover: rgba(243, 231, 208, 0.09);
+
+  --text-primary: #f3e7d0;
+  --text-secondary: #b7c6d4;
+  --text-accent-wood: #e3b261;
+  --text-accent-mid: #d7965d;
+  --text-on-brass: #1a242b;
+
+  --border-wood: rgba(201, 154, 62, 0.38);
+  --border-wood-hairline: rgba(201, 154, 62, 0.24);
+  --border-cream-hairline: rgba(243, 231, 208, 0.18);
+  --border-brass: rgba(201, 154, 62, 0.62);
+
+  /* Adaptive Scene Colors (Moonlit Night) */
+  --wave-1: #1f4857;
+  --wave-2: #173846;
+  --wave-3: #112b38;
+  --wave-4: #0a1e28;
+  --wave-crest-1: rgba(185, 196, 230, 0.24);
+  --wave-crest-2: rgba(162, 184, 224, 0.16);
+  --ark-roof-fill: #98522d;
+  --ark-sheer-fill: #9b542f;
+  --ark-cabin-fill: #7d3e21;
+  --ark-hull-fill: #793c20;
+  --ark-hull-shadow: #4f2513;
+  --ark-window-fill: #f0be59;
+  --ark-window-glow: 1;
+  --ark-prog-bg: linear-gradient(
+    180deg,
+    rgba(13, 28, 44, 0.92) 0%,
+    rgba(28, 56, 78, 0.85) 66%,
+    rgba(23, 56, 70, 0.88) 67%,
+    rgba(10, 30, 40, 0.96) 100%
+  );
+  --ark-blueprint-stroke: rgba(201, 154, 62, 0.32);
+  --ark-mast-stroke: #c88254;
+  --ark-rigging-stroke: #d7965d;
+
+  /* Shadows */
+  --shadow-card: 0 12px 30px -8px rgba(4, 10, 18, 0.55), 0 2px 8px rgba(0, 0, 0, 0.28);
+  --shadow-elevated: 0 22px 46px -12px rgba(3, 8, 15, 0.7), 0 6px 16px rgba(0, 0, 0, 0.35);
+  --shadow-brass: 0 4px 16px rgba(201, 154, 62, 0.36);
+  --shadow-wood: 0 6px 18px rgba(6, 12, 20, 0.52);
+}
+
+/* Scene GPU-friendly Keyframes */
+@keyframes ark-wave-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-4%, 3px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ark-wave-drift-reverse {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(4%, -3px, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ark-cloud-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes ark-rock {
+  0% {
+    transform: translate3d(-4px, 2px, 0) rotate(-2.4deg);
+  }
+  25% {
+    transform: translate3d(2px, -7px, 0) rotate(-0.3deg);
+  }
+  50% {
+    transform: translate3d(4px, -2px, 0) rotate(2.4deg);
+  }
+  75% {
+    transform: translate3d(-2px, 6px, 0) rotate(0.4deg);
+  }
+  100% {
+    transform: translate3d(-4px, 2px, 0) rotate(-2.4deg);
+  }
+}
+
+@keyframes ark-star-twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+@keyframes ark-moon-glow {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes ark-shimmer {
+  0% {
+    transform: translate3d(100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-100%, 0, 0);
+  }
+}
+
+.animate-wave-slow {
+  animation: ark-wave-drift 13s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform;
+}
+
+.animate-wave-mid {
+  animation: ark-wave-drift-reverse 9.5s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform;
+}
+
+.animate-wave-fast {
+  animation: ark-wave-drift 7s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform;
+}
+
+.animate-cloud-slow {
+  animation: ark-cloud-marquee 58s linear infinite;
+  will-change: transform;
+}
+
+.animate-cloud-mid {
+  animation: ark-cloud-marquee 36s linear infinite;
+  will-change: transform;
+}
+
+.animate-ark-rock {
+  animation: ark-rock 4.2s linear infinite;
+  transform-origin: 50% 74%;
+  will-change: transform;
+}
+
+.animate-star-twinkle {
+  animation: ark-star-twinkle 3.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.animate-moon-glow {
+  animation: ark-moon-glow 6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.animate-ark-shimmer {
+  animation: ark-shimmer 1.6s linear infinite;
+  will-change: transform;
+}
+
+.svg-theme-fill {
+  transition:
+    fill 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    stroke 650ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Global Reduced-Motion Override */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-wave-slow,
+  .animate-wave-mid,
+  .animate-wave-fast,
+  .animate-cloud-slow,
+  .animate-cloud-mid,
+  .animate-ark-rock,
+  .animate-star-twinkle,
+  .animate-moon-glow,
+  .animate-ark-shimmer {
+    animation: none !important;
+    transform: none !important;
+  }
+}
