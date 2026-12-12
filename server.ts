@@ -1,18 +1,16 @@
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import {
-  NEON_TARGET,
-  closePool,
-  ensureSchemaAndSeed,
-  isDatabaseConfigured,
-} from './server/db.ts';
+import { NEON_TARGET, closePool, ensureSchemaAndSeed, isDatabaseConfigured } from './server/db.ts';
 import { AppError } from './server/errors.ts';
 import {
   handleAdjustCredit,
   handleBulkImportProducts,
   handleCancelOrder,
   handleCreateTeam,
+  handleDeleteTeam,
   handleRegenerateTeamCode,
   handleSetProductActive,
   handleSetStoreOpen,
@@ -29,7 +27,19 @@ import {
 } from './server/handlers/auth.ts';
 import { handlePlaceOrder } from './server/handlers/orders.ts';
 import { computeArkLevel } from './server/lib/arkProgress.ts';
-import { broadcastRealtimeEvent, registerSseClient } from './server/lib/realtime.ts';
+import {
+  getMonitoringSnapshot,
+  logError,
+  logInfo,
+  recordMonitoringError,
+  recordRequestOutcome,
+} from './server/lib/logger.ts';
+import {
+  broadcastRealtimeEvent,
+  disconnectTeamSseClients,
+  getSseClientCount,
+  registerSseClient,
+} from './server/lib/realtime.ts';
 import {
   clearSessionCookie,
   extractSessionFromRequest,
@@ -37,6 +47,7 @@ import {
   setSessionCookie,
 } from './server/lib/session.ts';
 import { getCachedSettings } from './server/lib/settingsCache.ts';
+import { assertTeamActorActive } from './server/lib/teamStatusCache.ts';
 import {
   DocIdSchema,
   requireAdmin,
@@ -48,14 +59,85 @@ import { z } from 'zod';
 interface RequestWithAuth extends Request {
   actor: SessionActor | null;
   usedCookie: boolean;
+  requestId: string;
+  errorCode?: string;
+  errorMessage?: string;
 }
 
-function getClientIp(req: Request): string {
+function isLoopbackIp(ip: string): boolean {
+  const normalized = ip.trim().toLowerCase();
+  return normalized === '127.0.0.1' || normalized === '::1' || normalized === '::ffff:127.0.0.1';
+}
+
+/**
+ * Resolve caller IP safely against X-Forwarded-For spoofing:
+ * - Prefer Express's proxy-aware req.ip (resolved via `trust proxy: 1`).
+ * - Only read X-Forwarded-For if req.ip is absent, taking the rightmost proxy hop (never index 0).
+ */
+export function getClientIp(req: Request): string {
+  const trustedIp = typeof req.ip === 'string' ? req.ip.trim() : '';
+  if (trustedIp && !isLoopbackIp(trustedIp)) {
+    return trustedIp;
+  }
+
   const xff = req.headers['x-forwarded-for'];
   if (typeof xff === 'string' && xff.trim()) {
-    return xff.split(',')[0]?.trim() || req.ip || 'unknown-ip';
+    const hops = xff
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    const rightmost = hops[hops.length - 1];
+    if (rightmost) {
+      return rightmost;
+    }
   }
-  return req.ip || 'unknown-ip';
+
+  return trustedIp || 'unknown-ip';
+}
+
+function getAllowedOriginsSet(): Set<string> {
+  const raw = process.env.ALLOWED_ORIGINS?.trim() ?? '';
+  if (!raw) return new Set();
+  const allowed = new Set<string>();
+  for (const entry of raw.split(',')) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    try {
+      allowed.add(new URL(trimmed).origin.toLowerCase());
+    } catch {
+      // Ignore malformed origin entries
+    }
+  }
+  return allowed;
+}
+
+function evaluateApiOrigin(req: Request): {
+  allowed: boolean;
+  corsOriginToEcho: string | null;
+} {
+  const originHeader = req.get('origin')?.trim();
+  if (!originHeader) {
+    return { allowed: true, corsOriginToEcho: null };
+  }
+
+  let parsedOrigin: URL;
+  try {
+    parsedOrigin = new URL(originHeader);
+  } catch {
+    return { allowed: false, corsOriginToEcho: null };
+  }
+
+  const requestHost = (req.get('x-forwarded-host') || req.get('host') || '').trim().toLowerCase();
+  if (requestHost && parsedOrigin.host.toLowerCase() === requestHost) {
+    return { allowed: true, corsOriginToEcho: null };
+  }
+
+  const allowlist = getAllowedOriginsSet();
+  if (allowlist.has(parsedOrigin.origin.toLowerCase())) {
+    return { allowed: true, corsOriginToEcho: parsedOrigin.origin };
+  }
+
+  return { allowed: false, corsOriginToEcho: null };
 }
 
 function mapTeamRow(row: {
@@ -188,7 +270,10 @@ function parseLimit(raw: unknown, fallback: number, max: number): number {
   return Math.min(num, max);
 }
 
-function parseCursor(rawCreatedAt: unknown, rawId: unknown): { createdAt: Date; id: string } | null {
+function parseCursor(
+  rawCreatedAt: unknown,
+  rawId: unknown,
+): { createdAt: Date; id: string } | null {
   if (typeof rawCreatedAt !== 'string' || typeof rawId !== 'string') return null;
   const trimmedId = rawId.trim();
   if (!trimmedId) return null;
@@ -208,10 +293,69 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
+    const authReq = req as RequestWithAuth;
+    const incomingRequestId = req.get('x-request-id')?.trim();
+    const requestId =
+      incomingRequestId && /^[a-zA-Z0-9_-]{8,64}$/.test(incomingRequestId)
+        ? incomingRequestId
+        : randomUUID();
+    authReq.requestId = requestId;
+    res.setHeader('X-Request-Id', requestId);
+
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), payment=(), usb=()');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+    res.setHeader('X-DNS-Prefetch-Control', 'off');
+    res.setHeader('X-XSS-Protection', '0');
+
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      const startMs = Date.now();
+      res.on('finish', () => {
+        if (req.path === '/api/events') return;
+        recordRequestOutcome({
+          requestId,
+          method: req.method,
+          path: req.path,
+          status: res.statusCode,
+          durationMs: Date.now() - startMs,
+          actorRole: authReq.actor?.role ?? 'anonymous',
+          actorId: authReq.actor?.uid ?? null,
+          errorCode: authReq.errorCode ?? null,
+          errorMessage: authReq.errorMessage ?? null,
+        });
+      });
+
+      const originCheck = evaluateApiOrigin(req);
+      if (!originCheck.allowed) {
+        authReq.errorCode = 'permission-denied';
+        authReq.errorMessage = 'Untrusted request origin';
+        res.status(403).json({
+          code: 'permission-denied',
+          message: 'المصدر غير مصرح له بالوصول إلى واجهة الخادم.',
+        });
+        return;
+      }
+
+      if (originCheck.corsOriginToEcho) {
+        res.setHeader('Access-Control-Allow-Origin', originCheck.corsOriginToEcho);
+        res.setHeader('Vary', 'Origin');
+        res.setHeader('Access-Control-Allow-Credentials', 'true');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+        res.setHeader(
+          'Access-Control-Allow-Headers',
+          'Content-Type, Authorization, X-Requested-With',
+        );
+      }
+
+      if (req.method === 'OPTIONS') {
+        res.status(204).end();
+        return;
+      }
+    }
+
     next();
   });
 
@@ -229,12 +373,9 @@ export function createApp() {
       req.method === 'PATCH' ||
       req.method === 'DELETE';
 
-    if (
-      req.path.startsWith('/api/') &&
-      isMutation &&
-      usedCookie &&
-      !isMutationCsrfSafe(req)
-    ) {
+    if (req.path.startsWith('/api/') && isMutation && usedCookie && !isMutationCsrfSafe(req)) {
+      authReq.errorCode = 'permission-denied';
+      authReq.errorMessage = 'CSRF origin/header check failed';
       res.status(403).json({
         code: 'permission-denied',
         message: 'تحقق الحماية (CSRF) رفض هذا الطلب.',
@@ -250,6 +391,25 @@ export function createApp() {
     (req: Request, res: Response, next: NextFunction) => {
       void handler(req as RequestWithAuth, res).catch(next);
     };
+
+  async function requireActiveSessionActor(
+    pool: Awaited<ReturnType<typeof ensureSchemaAndSeed>>,
+    req: RequestWithAuth,
+    res: Response,
+  ): Promise<SessionActor> {
+    if (!req.actor) {
+      throw new AppError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
+    }
+    try {
+      await assertTeamActorActive(pool, req.actor);
+    } catch (err) {
+      if (err instanceof AppError && err.code === 'permission-denied') {
+        clearSessionCookie(res);
+      }
+      throw err;
+    }
+    return req.actor;
+  }
 
   // Health & DB linkage check
   app.get(
@@ -363,7 +523,9 @@ export function createApp() {
             teamId: null,
             team: null,
             email: null,
-            notice: row ? 'تم إيقاف تفعيل حساب الفريق من قبل المشرف.' : 'تعذر العثور على بيانات الفريق.',
+            notice: row
+              ? 'تم إيقاف تفعيل حساب الفريق من قبل المشرف.'
+              : 'تعذر العثور على بيانات الفريق.',
           });
           return;
         }
@@ -416,7 +578,11 @@ export function createApp() {
     '/api/auth/team-login',
     asyncRoute(async (req, res) => {
       const pool = await ensureSchemaAndSeed();
-      const result = await handleLoginWithTeamCode(req.body, { ip: getClientIp(req) }, { db: pool });
+      const result = await handleLoginWithTeamCode(
+        req.body,
+        { ip: getClientIp(req) },
+        { db: pool },
+      );
       const teamRes = await pool.query<{
         id: string;
         name: string;
@@ -470,29 +636,36 @@ export function createApp() {
   });
 
   // SSE stream replacing Firestore onSnapshot
-  app.get('/api/events', (req, res) => {
-    const authReq = req as RequestWithAuth;
-    if (!authReq.actor) {
-      res.status(401).json({ code: 'unauthenticated', message: 'يجب تسجيل الدخول أولاً.' });
-      return;
-    }
+  app.get(
+    '/api/events',
+    asyncRoute(async (req, res) => {
+      if (!req.actor) {
+        res.status(401).json({ code: 'unauthenticated', message: 'يجب تسجيل الدخول أولاً.' });
+        return;
+      }
 
-    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache, no-transform');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders?.();
-    res.write(`event: connected\ndata: ${JSON.stringify({ role: authReq.actor.role })}\n\n`);
+      if (isDatabaseConfigured() && req.actor.role === 'team') {
+        const pool = await ensureSchemaAndSeed();
+        await requireActiveSessionActor(pool, req, res);
+      }
 
-    const unsubscribe = registerSseClient({
-      role: authReq.actor.role,
-      teamId: authReq.actor.teamId,
-      res,
-    });
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('Connection', 'keep-alive');
+      res.flushHeaders?.();
+      res.write(`event: connected\ndata: ${JSON.stringify({ role: req.actor.role })}\n\n`);
 
-    req.on('close', () => {
-      unsubscribe();
-    });
-  });
+      const unsubscribe = registerSseClient({
+        role: req.actor.role,
+        teamId: req.actor.teamId,
+        res,
+      });
+
+      req.on('close', () => {
+        unsubscribe();
+      });
+    }),
+  );
 
   // Authenticated team profile read
   app.get(
@@ -534,10 +707,8 @@ export function createApp() {
   app.get(
     '/api/store/settings',
     asyncRoute(async (req, res) => {
-      if (!req.actor) {
-        throw new AppError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
-      }
       const pool = await ensureSchemaAndSeed();
+      await requireActiveSessionActor(pool, req, res);
       const settings = await getCachedSettings(pool);
       res.json(settings);
     }),
@@ -546,10 +717,8 @@ export function createApp() {
   app.get(
     '/api/store/products',
     asyncRoute(async (req, res) => {
-      if (!req.actor) {
-        throw new AppError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
-      }
       const pool = await ensureSchemaAndSeed();
+      await requireActiveSessionActor(pool, req, res);
       const result = await pool.query<{
         id: string;
         name: string;
@@ -578,10 +747,8 @@ export function createApp() {
   app.get(
     '/api/store/inventory',
     asyncRoute(async (req, res) => {
-      if (!req.actor) {
-        throw new AppError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
-      }
       const pool = await ensureSchemaAndSeed();
+      await requireActiveSessionActor(pool, req, res);
       const result = await pool.query<{ product_id: string; stock: number }>(
         'SELECT product_id, stock FROM inventory LIMIT 100',
       );
@@ -596,15 +763,13 @@ export function createApp() {
   app.get(
     '/api/store/products/:productId',
     asyncRoute(async (req, res) => {
-      if (!req.actor) {
-        throw new AppError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
-      }
       const parsedId = DocIdSchema.safeParse(req.params.productId);
       if (!parsedId.success) {
         throw new AppError('invalid-argument', 'معرف المنتج غير صالح.');
       }
       const pool = await ensureSchemaAndSeed();
-      const isAdmin = req.actor.role === 'admin';
+      const actor = await requireActiveSessionActor(pool, req, res);
+      const isAdmin = actor.role === 'admin';
       const [prodRes, invRes] = await Promise.all([
         pool.query<{
           id: string;
@@ -641,15 +806,13 @@ export function createApp() {
   app.post(
     '/api/store/products/batch',
     asyncRoute(async (req, res) => {
-      if (!req.actor) {
-        throw new AppError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
-      }
       const parsed = BatchProductIdsSchema.safeParse(req.body);
       if (!parsed.success) {
         throw new AppError('invalid-argument', 'قائمة معرفات المنتجات غير صالحة.');
       }
       const uniqueIds = Array.from(new Set(parsed.data.productIds));
       const pool = await ensureSchemaAndSeed();
+      await requireActiveSessionActor(pool, req, res);
 
       const [prodRes, invRes] = await Promise.all([
         pool.query<{
@@ -679,9 +842,14 @@ export function createApp() {
       ]);
 
       const productMap = new Map(prodRes.rows.map((p) => [p.id, mapProductRow(p)]));
-      const stockMap = new Map(invRes.rows.map((i) => [i.product_id, Math.max(0, Number(i.stock ?? 0))]));
+      const stockMap = new Map(
+        invRes.rows.map((i) => [i.product_id, Math.max(0, Number(i.stock ?? 0))]),
+      );
 
-      const items: Record<string, { product: ReturnType<typeof mapProductRow> | null; stock: number }> = {};
+      const items: Record<
+        string,
+        { product: ReturnType<typeof mapProductRow> | null; stock: number }
+      > = {};
       for (const id of uniqueIds) {
         const product = productMap.get(id) ?? null;
         items[id] = {
@@ -715,6 +883,7 @@ export function createApp() {
       const limit = parseLimit(req.query.limit, 20, 50);
       const cursor = parseCursor(req.query.cursorCreatedAt, req.query.cursorId);
       const pool = await ensureSchemaAndSeed();
+      await requireActiveSessionActor(pool, req, res);
 
       const result = cursor
         ? await pool.query<{
@@ -777,6 +946,7 @@ export function createApp() {
         throw new AppError('invalid-argument', 'معرف الطلب غير صالح.');
       }
       const pool = await ensureSchemaAndSeed();
+      await requireActiveSessionActor(pool, req, res);
       const result = await pool.query<{
         id: string;
         team_id: string;
@@ -810,6 +980,7 @@ export function createApp() {
       const limit = parseLimit(req.query.limit, 20, 50);
       const cursor = parseCursor(req.query.cursorCreatedAt, req.query.cursorId);
       const pool = await ensureSchemaAndSeed();
+      await requireActiveSessionActor(pool, req, res);
 
       const result = cursor
         ? await pool.query<{
@@ -860,12 +1031,10 @@ export function createApp() {
   app.get(
     '/api/leaderboard',
     asyncRoute(async (req, res) => {
-      if (!req.actor) {
-        throw new AppError('unauthenticated', 'يجب تسجيل الدخول أولاً.');
-      }
       const pool = await ensureSchemaAndSeed();
+      const actor = await requireActiveSessionActor(pool, req, res);
       const settings = await getCachedSettings(pool);
-      if (!settings.leaderboardEnabled && req.actor.role !== 'admin') {
+      if (!settings.leaderboardEnabled && actor.role !== 'admin') {
         throw new AppError('permission-denied', 'لوحة ترتيب الطلائع متوقفة حالياً من قِبل المشرف.');
       }
 
@@ -1266,6 +1435,92 @@ export function createApp() {
     }),
   );
 
+  app.get('/api/admin/monitoring', (req, res) => {
+    const authReq = req as RequestWithAuth;
+    requireAdmin(authReq.actor);
+    res.json(getMonitoringSnapshot(getSseClientCount()));
+  });
+
+  app.get(
+    '/api/admin/export',
+    asyncRoute(async (req, res) => {
+      requireAdmin(req.actor);
+      const pool = await ensureSchemaAndSeed();
+      const [settings, teamsRes, productsRes, invRes, ordersRes] = await Promise.all([
+        getCachedSettings(pool),
+        pool.query<{
+          id: string;
+          name: string;
+          active: boolean;
+          balance: number;
+          missions_completed: number;
+          purchases_completed: number;
+          last_order_at: Date | string | null;
+          created_at: Date | string;
+          updated_at: Date | string;
+        }>(
+          `SELECT id, name, active, balance, missions_completed, purchases_completed,
+                  last_order_at, created_at, updated_at
+           FROM teams
+           ORDER BY name ASC`,
+        ),
+        pool.query<{
+          id: string;
+          name: string;
+          description: string;
+          category: string;
+          price: number;
+          max_per_order: number;
+          active: boolean;
+          sort_order: number;
+          image_key: string;
+          image_url: string | null;
+          created_at: Date | string;
+          updated_at: Date | string;
+        }>(
+          `SELECT id, name, description, category, price, max_per_order, active,
+                  sort_order, image_key, image_url, created_at, updated_at
+           FROM products
+           ORDER BY sort_order ASC, id ASC`,
+        ),
+        pool.query<{ product_id: string; stock: number }>(
+          'SELECT product_id, stock FROM inventory',
+        ),
+        pool.query<{
+          id: string;
+          team_id: string;
+          team_name: string;
+          idempotency_key: string;
+          items: unknown;
+          total: number;
+          status: string;
+          order_number: string;
+          created_at: Date | string;
+          updated_at: Date | string;
+        }>(
+          `SELECT id, team_id, team_name, idempotency_key, items, total, status,
+                  order_number, created_at, updated_at
+           FROM orders
+           ORDER BY created_at DESC, id DESC`,
+        ),
+      ]);
+
+      const stockByProductId: Record<string, number> = {};
+      for (const row of invRes.rows) {
+        stockByProductId[row.product_id] = Math.max(0, Number(row.stock ?? 0));
+      }
+
+      res.json({
+        exportedAt: new Date().toISOString(),
+        settings,
+        teams: teamsRes.rows.map(mapTeamRow),
+        products: productsRes.rows.map(mapProductRow),
+        stockByProductId,
+        orders: ordersRes.rows.map(mapOrderRow),
+      });
+    }),
+  );
+
   // Admin mutation endpoints (1:1 port of the 11 admin Cloud Functions)
   app.post(
     '/api/admin/teams',
@@ -1280,11 +1535,9 @@ export function createApp() {
     '/api/admin/teams/:teamId/regenerate-code',
     asyncRoute(async (req, res) => {
       const pool = await ensureSchemaAndSeed();
-      const result = await handleRegenerateTeamCode(
-        { teamId: req.params.teamId },
-        req.actor,
-        { db: pool },
-      );
+      const result = await handleRegenerateTeamCode({ teamId: req.params.teamId }, req.actor, {
+        db: pool,
+      });
       res.json(result);
     }),
   );
@@ -1299,6 +1552,11 @@ export function createApp() {
         { db: pool },
       );
       broadcastRealtimeEvent('team_updated', result.teamId);
+      if (!result.active) {
+        setTimeout(() => {
+          disconnectTeamSseClients(result.teamId);
+        }, 250);
+      }
       res.json(result);
     }),
   );
@@ -1313,6 +1571,20 @@ export function createApp() {
         { db: pool },
       );
       broadcastRealtimeEvent('team_updated', result.teamId);
+      res.json(result);
+    }),
+  );
+
+  app.delete(
+    '/api/admin/teams/:teamId',
+    asyncRoute(async (req, res) => {
+      const pool = await ensureSchemaAndSeed();
+      const result = await handleDeleteTeam({ teamId: req.params.teamId }, req.actor, { db: pool });
+      setTimeout(() => {
+        disconnectTeamSseClients(result.teamId);
+      }, 150);
+      broadcastRealtimeEvent('team_updated', result.teamId);
+      broadcastRealtimeEvent('orders_updated', result.teamId);
       res.json(result);
     }),
   );
@@ -1431,7 +1703,11 @@ export function createApp() {
       return;
     }
 
+    const authReq = req as RequestWithAuth;
+
     if (err instanceof AppError) {
+      authReq.errorCode = err.code;
+      authReq.errorMessage = err.message;
       res.status(err.status).json({
         code: err.code,
         message: err.message,
@@ -1440,7 +1716,17 @@ export function createApp() {
       return;
     }
 
-    console.error('Unhandled API error:', err instanceof Error ? err.message : 'unknown');
+    const errMsg = err instanceof Error ? err.message : 'unknown';
+    authReq.errorCode = 'internal';
+    authReq.errorMessage = errMsg;
+    recordMonitoringError({
+      requestId: authReq.requestId ?? null,
+      method: req.method,
+      path: req.path,
+      status: 500,
+      code: 'internal',
+      message: errMsg,
+    });
     res.status(500).json({
       code: 'internal',
       message: 'حدث خطأ مؤقت في الخادم. يرجى المحاولة بعد قليل.',
@@ -1475,7 +1761,22 @@ async function startServer() {
 
   const port = isProd ? Number(process.env.PORT) || 3000 : 3000;
   const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`Al-Rally server listening on http://0.0.0.0:${port}`);
+    logInfo('server_started', {
+      port,
+      env: isProd ? 'production' : 'development',
+    });
+  });
+
+  process.on('unhandledRejection', (reason) => {
+    logError('unhandled_rejection', {
+      message: reason instanceof Error ? reason.message : String(reason),
+    });
+  });
+
+  process.on('uncaughtException', (error) => {
+    logError('uncaught_exception', {
+      message: error.message,
+    });
   });
 
   const shutdown = () => {
@@ -1487,6 +1788,12 @@ async function startServer() {
   process.on('SIGINT', shutdown);
 }
 
-if (!process.env.VITEST && process.env.SKIP_SERVER_LISTEN !== '1') {
+const isServerEntrypoint =
+  typeof process !== 'undefined' &&
+  Array.isArray(process.argv) &&
+  process.argv[1] !== undefined &&
+  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+
+if (isServerEntrypoint && !process.env.VITEST && process.env.SKIP_SERVER_LISTEN !== '1') {
   void startServer();
 }

@@ -63,3 +63,21 @@ export function broadcastRealtimeEvent(
     }
   }
 }
+
+export function disconnectTeamSseClients(teamId: string): void {
+  for (const [id, client] of clients.entries()) {
+    if (client.role === 'team' && client.teamId === teamId) {
+      clients.delete(id);
+      try {
+        client.res.end();
+      } catch {
+        // Ignore already-closed stream
+      }
+    }
+  }
+}
+
+export function getSseClientCount(): number {
+  return clients.size;
+}
+

@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   adminAdjustCredit,
   adminCreateTeam,
+  adminDeleteTeam,
   adminRegenerateTeamCode,
   adminSetTeamActive,
   adminUpdateTeamName,
@@ -13,6 +14,7 @@ import { formatArabicTimestamp, getLedgerTypeLabel } from '../../features/orders
 import type { LedgerEntryDoc, TeamDoc } from '../../types/models';
 import {
   CheckIcon,
+  CloseIcon,
   CoinIcon,
   CopyIcon,
   EditIcon,
@@ -32,6 +34,7 @@ export interface AdminTeamsTabProps {
   sessionCodesByTeamId: Record<string, SessionIssuedCode>;
   onTeamCreated: (team: TeamDoc, code: string) => void;
   onTeamUpdated: (teamId: string, patch: Partial<TeamDoc>) => void;
+  onTeamDeleted: (teamId: string) => void;
   onSessionCodeRecorded: (entry: SessionIssuedCode) => void;
   onRefreshTeams: () => Promise<void>;
   onNotify: (message: string, tone: 'success' | 'error' | 'info') => void;
@@ -45,6 +48,7 @@ export function AdminTeamsTab({
   sessionCodesByTeamId,
   onTeamCreated,
   onTeamUpdated,
+  onTeamDeleted,
   onSessionCodeRecorded,
   onRefreshTeams,
   onNotify,
@@ -89,6 +93,10 @@ export function AdminTeamsTab({
 
   // Toggle active busy map
   const [togglingTeamId, setTogglingTeamId] = useState<string | null>(null);
+
+  // Safe test-team deletion modal
+  const [deleteTarget, setDeleteTarget] = useState<TeamDoc | null>(null);
+  const [deletingTeam, setDeletingTeam] = useState(false);
 
   // Full Team Ledger modal
   const [ledgerTeam, setLedgerTeam] = useState<TeamDoc | null>(null);
@@ -297,6 +305,27 @@ export function AdminTeamsTab({
       onNotify(formatAdminCallableError(err, 'تعذر تحديث اسم الطليعة.'), 'error');
     } finally {
       setRenaming(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeletingTeam(true);
+    try {
+      await adminDeleteTeam(deleteTarget.id);
+      onTeamDeleted(deleteTarget.id);
+      if (creditTeamId === deleteTarget.id) {
+        setCreditTeamId('');
+      }
+      onNotify(`تم حذف الطليعة التجريبية «${deleteTarget.name}» بنجاح.`, 'success');
+      setDeleteTarget(null);
+    } catch (err) {
+      onNotify(
+        formatAdminCallableError(err, 'تعذر حذف الطليعة. تأكد من إلغاء أي طلبات غير مكتملة أولاً.'),
+        'error',
+      );
+    } finally {
+      setDeletingTeam(false);
     }
   };
 
@@ -612,6 +641,15 @@ export function AdminTeamsTab({
                   >
                     {team.active ? 'تعطيل' : 'تفعيل'}
                   </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<CloseIcon size={14} />}
+                    className="text-[var(--color-danger)] hover:bg-[var(--color-danger-bg)]"
+                    onClick={() => setDeleteTarget(team)}
+                  >
+                    حذف
+                  </Button>
                 </div>
               </Card>
             );
@@ -804,6 +842,35 @@ export function AdminTeamsTab({
         <p className="text-sm text-[var(--text-secondary)]">
           أي جهاز مسجّل حالياً سيبقى داخل جلسته حتى انتهائها، بينما لن يعمل الكود القديم عند أي تسجيل
           دخول جديد.
+        </p>
+      </Modal>
+
+      {/* Safe Test-Team Deletion Modal */}
+      <Modal
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="حذف طليعة تجريبية"
+        description={`هل تريد حذف الطليعة «${deleteTarget?.name ?? ''}» نهائياً؟`}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => setDeleteTarget(null)}>
+              إلغاء
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={deletingTeam}
+              className="border-[var(--color-danger)]/45 bg-[var(--color-danger-bg)] text-[var(--color-danger)] hover:bg-[var(--color-danger)]/15"
+              onClick={() => void handleConfirmDelete()}
+            >
+              تأكيد الحذف
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm leading-relaxed text-[var(--text-secondary)]">
+          يُسمح بالحذف فقط للطلائع التي لا تملك طلبات نشطة أو مسلّمة (مثل الطليعة التجريبية بعد إلغاء
+          طلب الاختبار). إذا كانت هناك طلبات غير ملغاة، قم بإلغائها أولاً من تبويب الطلبات.
         </p>
       </Modal>
 

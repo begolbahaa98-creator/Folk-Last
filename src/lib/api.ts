@@ -166,27 +166,156 @@ export function extractCallableErrorDetails(error: unknown): Record<string, unkn
   return null;
 }
 
-export function subscribeServerEvents(handlers: {
+export interface SseEventHandlers {
   onTeamUpdated?: () => void;
   onSettingsUpdated?: () => void;
   onOrdersUpdated?: () => void;
-}): () => void {
+}
+
+export const MAX_SSE_RECONNECT_ATTEMPTS = 4;
+const SSE_BASE_BACKOFF_MS = 1_500;
+
+interface SseManagerState {
+  source: EventSource | null;
+  subscribers: Set<SseEventHandlers>;
+  consecutiveFailures: number;
+  stoppedByBackoff: boolean;
+  reconnectTimer: ReturnType<typeof setTimeout> | null;
+  openCount: number;
+  closeCount: number;
+}
+
+const sseManager: SseManagerState = {
+  source: null,
+  subscribers: new Set(),
+  consecutiveFailures: 0,
+  stoppedByBackoff: false,
+  reconnectTimer: null,
+  openCount: 0,
+  closeCount: 0,
+};
+
+function clearSseReconnectTimer(): void {
+  if (sseManager.reconnectTimer !== null) {
+    clearTimeout(sseManager.reconnectTimer);
+    sseManager.reconnectTimer = null;
+  }
+}
+
+function closeActiveSseSource(): void {
+  if (sseManager.source) {
+    try {
+      sseManager.source.close();
+    } catch {
+      // Ignore already-closed EventSource
+    }
+    sseManager.source = null;
+    sseManager.closeCount += 1;
+  }
+}
+
+function dispatchSseTopic(topic: 'team_updated' | 'settings_updated' | 'orders_updated'): void {
+  for (const sub of sseManager.subscribers) {
+    if (topic === 'team_updated') sub.onTeamUpdated?.();
+    if (topic === 'settings_updated') sub.onSettingsUpdated?.();
+    if (topic === 'orders_updated') sub.onOrdersUpdated?.();
+  }
+}
+
+function openSharedSseConnection(): void {
+  if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
+    return;
+  }
+  if (sseManager.subscribers.size === 0 || sseManager.source || sseManager.stoppedByBackoff) {
+    return;
+  }
+
+  clearSseReconnectTimer();
+
+  const source = new EventSource('/api/events', { withCredentials: true });
+  sseManager.source = source;
+  sseManager.openCount += 1;
+
+  source.addEventListener('open', () => {
+    if (sseManager.source !== source) return;
+    sseManager.consecutiveFailures = 0;
+  });
+  source.addEventListener('connected', () => {
+    if (sseManager.source !== source) return;
+    sseManager.consecutiveFailures = 0;
+  });
+  source.addEventListener('team_updated', () => dispatchSseTopic('team_updated'));
+  source.addEventListener('settings_updated', () => dispatchSseTopic('settings_updated'));
+  source.addEventListener('orders_updated', () => dispatchSseTopic('orders_updated'));
+
+  source.onerror = () => {
+    if (sseManager.source !== source) return;
+    closeActiveSseSource();
+
+    if (sseManager.subscribers.size === 0) {
+      return;
+    }
+
+    sseManager.consecutiveFailures += 1;
+    if (sseManager.consecutiveFailures >= MAX_SSE_RECONNECT_ATTEMPTS) {
+      sseManager.stoppedByBackoff = true;
+      return;
+    }
+
+    const delayMs = SSE_BASE_BACKOFF_MS * Math.pow(2, sseManager.consecutiveFailures - 1);
+    sseManager.reconnectTimer = setTimeout(() => {
+      sseManager.reconnectTimer = null;
+      openSharedSseConnection();
+    }, delayMs);
+  };
+}
+
+export function subscribeServerEvents(handlers: SseEventHandlers): () => void {
   if (typeof window === 'undefined' || typeof EventSource === 'undefined') {
     return () => {};
   }
 
-  const source = new EventSource('/api/events', { withCredentials: true });
-  if (handlers.onTeamUpdated) {
-    source.addEventListener('team_updated', handlers.onTeamUpdated);
-  }
-  if (handlers.onSettingsUpdated) {
-    source.addEventListener('settings_updated', handlers.onSettingsUpdated);
-  }
-  if (handlers.onOrdersUpdated) {
-    source.addEventListener('orders_updated', handlers.onOrdersUpdated);
-  }
+  const wasEmpty = sseManager.subscribers.size === 0;
+  sseManager.subscribers.add(handlers);
 
+  if (wasEmpty) {
+    sseManager.consecutiveFailures = 0;
+    sseManager.stoppedByBackoff = false;
+  }
+  openSharedSseConnection();
+
+  let active = true;
   return () => {
-    source.close();
+    if (!active) return;
+    active = false;
+    sseManager.subscribers.delete(handlers);
+    if (sseManager.subscribers.size === 0) {
+      clearSseReconnectTimer();
+      closeActiveSseSource();
+      sseManager.consecutiveFailures = 0;
+      sseManager.stoppedByBackoff = false;
+    }
   };
 }
+
+export function getSseDebugState() {
+  return {
+    subscriberCount: sseManager.subscribers.size,
+    hasActiveSource: sseManager.source !== null,
+    consecutiveFailures: sseManager.consecutiveFailures,
+    stoppedByBackoff: sseManager.stoppedByBackoff,
+    openCount: sseManager.openCount,
+    closeCount: sseManager.closeCount,
+  };
+}
+
+export function resetSseManagerForTests(): void {
+  clearSseReconnectTimer();
+  closeActiveSseSource();
+  sseManager.subscribers.clear();
+  sseManager.consecutiveFailures = 0;
+  sseManager.stoppedByBackoff = false;
+  sseManager.openCount = 0;
+  sseManager.closeCount = 0;
+}
+

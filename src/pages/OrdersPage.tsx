@@ -82,16 +82,9 @@ export function OrdersPage() {
       },
     });
 
-    const pollId = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void loadLatestOrders();
-      }
-    }, 15_000);
-
     return () => {
       mounted = false;
       unsubscribeSse();
-      window.clearInterval(pollId);
     };
   }, [teamId]);
 

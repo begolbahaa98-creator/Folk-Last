@@ -87,6 +87,12 @@ export const UpdateTeamNameSchema = z
   })
   .strict();
 
+export const DeleteTeamSchema = z
+  .object({
+    teamId: DocIdSchema,
+  })
+  .strict();
+
 export const AdjustCreditSchema = z
   .object({
     teamId: DocIdSchema,

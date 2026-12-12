@@ -1,26 +1,29 @@
 # Security Summary
 
-**Reviewed Files**: 22
-**Issues Resolved**: 3
+**Reviewed Files**: 26
+**Issues Resolved**: 7
 
 ### Issues Resolved
 | Area | File | Line | What Was Happening | Impact | Status | How It Was Fixed |
 |---|---|---|---|---|---|---|
-| Rate-Limit IP Resolution | `functions/src/index.ts` | 38 | `extractClientIp` prioritized the leftmost IP in `X-Forwarded-For`, allowing clients to prepend spoofed IPs and rotate buckets. | Medium | Fixed | Prioritized platform-resolved `rawReq.ip` and fell back to the rightmost proxy hop rather than index 0. |
-| Image URL Scheme Validation | `functions/src/lib/validators.ts` | 95 | `UpsertProductSchema.imageUrl` used `z.string().url()`, which accepts non-HTTPS URI schemes such as `javascript:` or `data:`. | Medium | Fixed | Restricted server validation strictly to `https://` URLs. |
-| Cached Image URI Defense | `src/lib/safeUrl.ts`, `src/components/illustrations/ProductIllustration.tsx`, `src/features/store/catalogCache.ts`, `src/features/store/StoreContext.tsx` | 1 | Image URLs read from Firestore or `localStorage` cache were passed directly to `<img src>` without client-side protocol sanitization. | Medium | Fixed | Added `sanitizeImageUrl()` allowing only `https://`, local `/assets/`, or localhost dev URLs before rendering or caching. |
+| Rate-Limit IP Resolution | `server.ts` | 84 | `getClientIp` prioritized the leftmost IP in `X-Forwarded-For`, allowing clients to prepend spoofed IPs and rotate brute-force buckets. | Medium | Fixed | Prioritized Express proxy-resolved `req.ip` (when non-loopback under `trust proxy: 1`) and fell back to the rightmost proxy hop rather than index `0`. |
+| Immediate Team Revocation | `server.ts`, `server/lib/teamStatusCache.ts`, `server/lib/realtime.ts` | 401 | Disabled teams retained valid stateless HMAC session tokens on storefront read routes until `/api/team/me` or order placement. | High | Fixed | Added `requireActiveSessionActor` (`assertTeamActorActive` with 15s TTL cache, invalidated on `handleSetTeamActive`/`handleRegenerateTeamCode`) across `/api/events`, `/api/store/*`, `/api/orders*`, `/api/ledger`, and `/api/leaderboard`, and disconnected active SSE clients on team disable. |
+| Origin & CORS Enforcement | `server.ts`, `.env.example` | 121 | Express `/api/*` had no explicit cross-origin allowlist enforcement or `ALLOWED_ORIGINS` verification. | Medium | Fixed | Added `evaluateApiOrigin(req)` denying untrusted cross-origin `Origin` headers with `403 permission-denied` and echoing only explicitly allowed `ALLOWED_ORIGINS` (never `*`). |
+| Idle Polling & SSE Failure Loops | `src/lib/api.ts`, `src/features/auth/TeamSessionContext.tsx`, `src/pages/OrdersPage.tsx`, `src/pages/AdminShellPage.tsx` | 169 | Multiple views opened independent `EventSource` streams and ran 10s–15s `setInterval` polls when idle, while broken connections retried indefinitely. | Medium | Fixed | Replaced polling timers with a single reference-counted SSE manager (`subscribeServerEvents`) that closes `EventSource` on unmount and halts reconnect loops after `MAX_SSE_RECONNECT_ATTEMPTS = 4` exponential backoff attempts. |
+| Stock Reconciliation Drift | `server/handlers/admin.ts` | 405 | Editing product stock overwritten `stock` without adjusting `initial_stock`, causing `ordered + stock === initial_stock` checks to diverge after restocks. | Low | Fixed | Updated `handleUpsertProduct` inventory upsert to preserve `initial_stock = GREATEST(EXCLUDED.stock, inventory.initial_stock + (EXCLUDED.stock - inventory.stock))`. |
+| Image URL Scheme Validation | `server/lib/validators.ts` | 114 | `UpsertProductSchema.imageUrl` previously accepted non-HTTPS URI schemes such as `javascript:` or `data:`. | Medium | Fixed | Restricted server validation strictly to `https://` URLs. |
+| Cached Image URI Defense | `src/lib/safeUrl.ts`, `src/components/illustrations/ProductIllustration.tsx`, `src/features/store/catalogCache.ts`, `src/features/store/StoreContext.tsx` | 1 | Image URLs read from API responses or `localStorage` cache could pass unsafe URI schemes to `<img src>`. | Medium | Fixed | Added `sanitizeImageUrl()` allowing only `https://`, local `/assets/`, or localhost dev URLs before rendering or caching. |
 
 ### Safeguards Verified
 | Area | File | How It's Protected |
 |---|---|---|
-| Fail-Closed Database Access | `firestore.rules` | Denies all client writes across every collection and limits team reads strictly to active catalog, inventory, global settings, and owning team records (with `codeHash` isolated in `/teams/{teamId}/private/security`). |
-| Server-Computed Transactions | `functions/src/handlers/orders.ts` | Computes product prices, per-order caps, stock, and totals exclusively on the server inside one atomic Firestore transaction guarded by UUID `idempotencyKey` and per-team `lastOrderAt` cooldown. |
-| Secret & Key Boundaries | `functions/src/lib/codes.ts`, `.env.example`, `.gitignore` | Requires server-side `TEAM_CODE_PEPPER` (>=16 chars) outside emulator mode and stores only HMAC-SHA256 team code hashes; browser config contains only public Firebase Web identifiers. |
-| Input Schemas & Payload Bounds | `functions/src/lib/validators.ts` | Enforces Zod `.strict()` schemas on every callable function to reject unknown fields, negative/fractional quantities, and oversized inputs. |
-| Rate Limiting & Lockout | `functions/src/lib/rateLimit.ts`, `functions/src/handlers/auth.ts` | Enforces constant-message, timing-padded login verification with in-memory throttling first and persistent `rateLimits` lockout writes only when lockout triggers. |
-| Browser Security Headers & CSP | `vercel.json`, `index.html` | Serves HSTS, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Referrer-Policy`, and `script-src 'self'` without inline scripts; Vite disables production source maps (`sourcemap: false`). |
-| Safe Checkout & Duplicate Prevention | `src/features/orders/checkoutIdempotency.ts`, `src/features/orders/placeOrderClient.ts`, `src/pages/CheckoutPage.tsx`, `src/pages/OrderConfirmationPage.tsx` | Persists one UUID `idempotencyKey` per cart state across memory and `sessionStorage`, blocks double-clicks synchronously, stops retries immediately on `resource-exhausted`, and navigates with `{ replace: true }` so confirmation refreshes never trigger re-orders. |
-| Production Operational Controls (Planned) | `SECURITY_CHECKLIST.md`, `functions/src/index.ts` | `ALLOWED_ORIGINS`, Firebase App Check, and admin TOTP MFA remain tracked for Stage 8/Stage 10 production launch. |
+| Client-to-DB Isolation | `server.ts`, `server/db.ts`, `src/lib/api.ts` | Browsers have zero PostgreSQL drivers, SQL connection strings, or DB credentials; all database reads and writes execute exclusively through authenticated Express `/api/*` routes over parameterized SQL queries. |
+| Server-Computed Atomic Checkout | `server/handlers/orders.ts` | Computes product prices, per-order caps, stock availability, and totals strictly on the server inside one PostgreSQL `BEGIN`/`COMMIT` transaction holding `FOR UPDATE` row locks on `teams` and sorted `inventory` rows, guarded by deterministic `${teamId}_${idempotencyKey}` IDs and per-team `last_order_at` cooldown. |
+| Secret & Session Boundaries | `server/lib/codes.ts`, `server/lib/session.ts`, `.env.example` | Requires `TEAM_CODE_PEPPER` and `SESSION_SECRET` (with fail-fast guards in production), stores only HMAC-SHA256 hashes in `team_security.code_hash`, signs HMAC-SHA256 `HttpOnly` cookies (`SameSite=Lax`), and enforces CSRF `Origin`/`X-Requested-With` validation on cookie mutations. |
+| Input Schemas & Payload Bounds | `server/lib/validators.ts` | Enforces Zod `.strict()` schemas on every auth, checkout, and admin endpoint to reject unknown fields (`price`, `teamId`), negative/fractional quantities, and oversized inputs. |
+| Brute-Force Lockout & Timing Padding | `server/lib/rateLimit.ts`, `server/handlers/auth.ts` | Enforces constant Arabic error messages and >=250ms response padding on `/api/auth/team-login` and `/api/auth/admin-login`, tracking both IP and `deviceId` thresholds in memory before persisting lockouts in `rate_limits`. |
+| Structured Logging & Error Monitoring | `server/lib/logger.ts`, `server.ts` | Emits JSON logs with `X-Request-Id` correlation, automatically redacts secrets/passwords/tokens/Postgres URLs, and exposes bounded recent error metrics on admin-only `GET /api/admin/monitoring`. |
+| Browser Security Headers & CSP | `vercel.json`, `index.html`, `server.ts` | Serves `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Cross-Origin-Opener-Policy`, `Referrer-Policy`, `Cache-Control: no-store` on `/api/*`, and `script-src 'self'` without inline scripts or production source maps. |
 
 ## PoC Verification
 
@@ -28,42 +31,63 @@
 #### Summary
 | Field | Value |
 |---|---|
-| Issue Type | Client-spoofable IP bucket selection in rate limiter |
+| Issue Type | Client-spoofable IP bucket selection in login rate limiter |
 | Impact | Medium |
-| Affected File | `functions/src/index.ts:38` |
-| Test Scenario | HTTP request carrying `X-Forwarded-For: 203.0.113.99, 198.51.100.14` with platform `rawReq.ip = "198.51.100.14"` |
+| Affected File | `server.ts:84` |
+| Test Scenario | HTTP request carrying `X-Forwarded-For: 203.0.113.1..6, 198.51.100.77` with rotating spoofed leftmost IPs |
 
 #### How It Was Fixed
-`extractClientIp` now resolves `rawReq.ip` first whenever it is non-loopback and, when reading `x-forwarded-for`, takes the rightmost hop appended by the load balancer rather than the client-controlled leftmost index.
+`getClientIp` resolves Express `req.ip` first whenever non-loopback and, when falling back to `x-forwarded-for`, extracts the rightmost proxy hop appended by the platform load balancer rather than index `0`.
 
 #### Step-by-Step Trace
 | Step | What Happens in the Code | Outcome |
 |---|---|---|
-| 1 | Login callable enters `loginWithTeamCode` in `functions/src/index.ts:100` | Calls `extractClientIp(request)` |
-| 2 | `extractClientIp` evaluates `rawReq.ip` at `functions/src/index.ts:48` (or rightmost hop at line 60) | Resolves `"198.51.100.14"` and ignores `"203.0.113.99"` |
-| 3 | `handleLoginWithTeamCode` hashes that stable IP into `checkLoginRateLimit` | **Handled Safely** — repeated failures accumulate in the true caller IP bucket |
+| 1 | Login request enters `POST /api/auth/team-login` at `server.ts:582` | Calls `getClientIp(req)` |
+| 2 | `getClientIp` ignores client-prepended leftmost entries and resolves `"198.51.100.77"` (`server.ts:96`) | Stable IP bucket retained across attempts 1–6 |
+| 3 | `recordLoginFailure` persists IP + device lockout on attempt 5 (`server/lib/rateLimit.ts:139`) | **Handled Safely** — HTTP `429` returned on attempts 5 & 6 (`tests/stage9-hardening.test.ts` & `scripts/stress-test-stage9.ts`) |
 
 #### Conclusion
-**Fix Verified** - Prepending arbitrary IPs to `X-Forwarded-For` no longer rotates rate-limit buckets.
+**Fix Verified** - Rotating spoofed `X-Forwarded-For` prefixes no longer resets brute-force lockout counters.
 
-### Non-HTTPS Product Image URI Rejection
+### Immediate Session Revocation & Cross-Origin Guard
 #### Summary
 | Field | Value |
 |---|---|
-| Issue Type | Unsafe URI scheme acceptance in product image URLs |
-| Impact | Medium |
-| Affected File | `functions/src/lib/validators.ts:95` and `src/lib/safeUrl.ts:6` |
-| Test Scenario | Product payload or cached item with `imageUrl: "javascript:alert(1)"` or `"data:text/html,<script>alert(1)</script>"` |
+| Issue Type | Continued storefront read access after team deactivation and missing explicit CORS allowlist check |
+| Impact | High |
+| Affected File | `server.ts:121`, `server.ts:401`, `server/lib/teamStatusCache.ts:46` |
+| Test Scenario | Admin disables active team while team holds valid `sessionToken`; untrusted cross-origin request sends `Origin: https://evil-attacker.example` |
 
 #### How It Was Fixed
-Server-side `UpsertProductSchema` enforces `https://` URLs via Zod `.refine()`, and client-side `sanitizeImageUrl()` drops any non-HTTPS external URI before storage caching or `<img>` rendering.
+`handleSetTeamActive` invalidates `teamStatusCache` and schedules immediate SSE stream termination (`disconnectTeamSseClients`), while `requireActiveSessionActor` checks `active = TRUE` on `/api/events`, `/api/store/*`, `/api/orders*`, `/api/ledger`, and `/api/leaderboard`. Separately, `evaluateApiOrigin` rejects untrusted cross-origin callers with `403`.
 
 #### Step-by-Step Trace
 | Step | What Happens in the Code | Outcome |
 |---|---|---|
-| 1 | Payload arrives at `UpsertProductSchema` in `functions/src/lib/validators.ts:95` or `readCachedCatalog` in `src/features/store/catalogCache.ts:64` | URL is validated against `https://` prefix / URL protocol check |
-| 2 | `UpsertProductSchema` `.refine()` fails on `javascript:` and `sanitizeImageUrl()` returns `null` | Unsafe URL rejected on server and stripped on client (`tests/checkout-orders.test.ts` asserts both) |
-| 3 | `ProductIllustration.tsx:460` falls back cleanly to inline SVG artwork | **Handled Safely** |
+| 1 | `PATCH /api/admin/teams/:teamId/active` sets `active: false` (`server.ts:1463`) | Invalidates cache and closes SSE streams |
+| 2 | Disabled team sends `POST /api/orders` and `GET /api/store/products` | `requireActiveSessionActor` throws `permission-denied` and clears session cookie (`server.ts:413`) |
+| 3 | Cross-origin caller sends `Origin: https://evil-attacker.example` | `evaluateApiOrigin` rejects with `403` (`server.ts:336`) |
 
 #### Conclusion
-**Fix Verified** - Neither admin input nor tampered browser storage can pass non-HTTPS executable URIs into `<img src>`.
+**Fix Verified** - Disabled teams are blocked across all API routes immediately (`403`), and untrusted cross-origin callers are rejected.
+
+### Idle Polling Elimination & Bounded SSE Reconnect Backoff
+#### Summary
+| Field | Value |
+|---|---|
+| Issue Type | Background timer polling and unbounded failure-loop retries |
+| Impact | Medium |
+| Affected File | `src/lib/api.ts:175`, `src/features/auth/TeamSessionContext.tsx`, `src/pages/OrdersPage.tsx`, `src/pages/AdminShellPage.tsx` |
+| Test Scenario | Idle authenticated views over 2 minutes and `EventSource` continuous `onerror` loop |
+
+#### How It Was Fixed
+Removed all `10s`/`15s` `setInterval` background polls across `TeamSessionContext`, `OrdersPage`, and `AdminShellPage`, consolidated real-time notifications into one reference-counted SSE connection (`subscribeServerEvents`), and capped reconnect retries at `MAX_SSE_RECONNECT_ATTEMPTS = 4` (`1.5s`, `3s`, `6s`, then stop).
+
+#### Step-by-Step Trace
+| Step | What Happens in the Code | Outcome |
+|---|---|---|
+| 1 | All subscribers invoke returned unsubscribe callback (`src/lib/api.ts:288`) | `closeActiveSseSource()` closes `EventSource`; 0 requests over next 2 minutes |
+| 2 | Server stream fails repeatedly (`onerror` handler at `src/lib/api.ts:251`) | Exponential backoff fires up to attempt 4, then sets `stoppedByBackoff = true` and stops permanently |
+
+#### Conclusion
+**Fix Verified** - Unsubscribed listeners stop cleanly, idle screens generate zero HTTP requests, and failing clients halt instead of spinning in a retry loop.

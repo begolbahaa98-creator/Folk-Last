@@ -206,7 +206,7 @@ export function AdminShellPage() {
     };
   }, []);
 
-  // Subscribe to SSE live events + visible-tab 10s fallback poll
+  // Subscribe to SSE live events (zero idle polling requests)
   useEffect(() => {
     const unsubscribeSse = subscribeServerEvents({
       onOrdersUpdated: () => {
@@ -220,15 +220,8 @@ export function AdminShellPage() {
       },
     });
 
-    const pollId = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void refreshLiveOrders();
-      }
-    }, 10_000);
-
     return () => {
       unsubscribeSse();
-      window.clearInterval(pollId);
     };
   }, [refreshLiveOrders, fetchTeams, fetchCatalogAndInventory]);
 
@@ -260,6 +253,20 @@ export function AdminShellPage() {
         .sort((a, b) => a.name.localeCompare(b.name, 'ar')),
     );
   }, []);
+
+  const handleTeamDeleted = useCallback(
+    (teamId: string) => {
+      setTeams((prev) => prev.filter((t) => t.id !== teamId));
+      setSessionCodesByTeamId((prev) => {
+        if (!(teamId in prev)) return prev;
+        const copy = { ...prev };
+        delete copy[teamId];
+        return copy;
+      });
+      void refreshLiveOrders();
+    },
+    [refreshLiveOrders],
+  );
 
   const handleSessionCodeRecorded = useCallback((entry: SessionIssuedCode) => {
     setSessionCodesByTeamId((prev) => ({
@@ -412,6 +419,7 @@ export function AdminShellPage() {
                 sessionCodesByTeamId={sessionCodesByTeamId}
                 onTeamCreated={handleTeamCreated}
                 onTeamUpdated={handleTeamUpdated}
+                onTeamDeleted={handleTeamDeleted}
                 onSessionCodeRecorded={handleSessionCodeRecorded}
                 onRefreshTeams={fetchTeams}
                 onNotify={notify}

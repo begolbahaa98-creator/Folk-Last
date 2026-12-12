@@ -1,18 +1,28 @@
 import { useState, type FormEvent } from 'react';
 import {
   adminSetStoreOpen,
+  fetchAdminFullExport,
   formatAdminCallableError,
   type SetStoreOpenPayload,
 } from '../../features/admin/adminClient';
+import {
+  buildFullPaperBackupCsv,
+  buildOrdersBackupCsv,
+  buildTeamsBackupCsv,
+  downloadCsvFile,
+} from '../../features/admin/adminExport';
+import { formatArabicTimestamp } from '../../features/orders/orderDisplay';
 import type { OrderDoc, ProductDoc, SettingsDoc, TeamDoc } from '../../types/models';
 import {
   CheckIcon,
   CoinIcon,
   CrateIcon,
   LockIcon,
+  PrintIcon,
   QrCodeIcon,
   ScrollIcon,
   SettingsIcon,
+  ShieldIcon,
   UsersIcon,
 } from '../icons';
 import { Badge, Button, Card, Input } from '../ui';
@@ -40,6 +50,10 @@ export function AdminDashboardTab({
 }: AdminDashboardTabProps) {
   const [togglePending, setTogglePending] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [exportKindPending, setExportKindPending] = useState<'full' | 'teams' | 'orders' | null>(
+    null,
+  );
+  const [lastExportSummary, setLastExportSummary] = useState<string | null>(null);
 
   const [eventName, setEventName] = useState(settings.eventName);
   const [handoutPointText, setHandoutPointText] = useState(settings.handoutPointText);
@@ -108,6 +122,42 @@ export function AdminDashboardTab({
       onNotify(formatAdminCallableError(err, 'تعذر حفظ الإعدادات.'), 'error');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  const handleDownloadBackup = async (kind: 'full' | 'teams' | 'orders') => {
+    setExportKindPending(kind);
+    try {
+      const snapshot = await fetchAdminFullExport();
+      const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+
+      if (kind === 'teams') {
+        downloadCsvFile(
+          `al-rally-teams-balances-${stamp}.csv`,
+          buildTeamsBackupCsv(snapshot.teams, snapshot.exportedAt),
+        );
+      } else if (kind === 'orders') {
+        downloadCsvFile(
+          `al-rally-all-orders-${stamp}.csv`,
+          buildOrdersBackupCsv(snapshot.orders, snapshot.exportedAt),
+        );
+      } else {
+        downloadCsvFile(
+          `al-rally-emergency-backup-${stamp}.csv`,
+          buildFullPaperBackupCsv(snapshot),
+        );
+      }
+
+      const summary = `آخر نسخة: ${formatArabicTimestamp(snapshot.exportedAt)} (${snapshot.teams.length} طليعة · ${snapshot.orders.length} طلب · ${snapshot.products.length} صنف)`;
+      setLastExportSummary(summary);
+      onNotify(
+        `تم تنزيل ملف الطوارئ CSV بنجاح (${snapshot.teams.length} طليعة و${snapshot.orders.length} طلب).`,
+        'success',
+      );
+    } catch (err) {
+      onNotify(formatAdminCallableError(err, 'تعذر تصدير النسخة الاحتياطية الآن.'), 'error');
+    } finally {
+      setExportKindPending(null);
     }
   };
 
@@ -302,6 +352,63 @@ export function AdminDashboardTab({
             </Button>
           </div>
         </form>
+      </Card>
+
+      {/* Emergency Paper-Fallback CSV Export */}
+      <Card variant="cream" className="space-y-4 border-[var(--border-brass)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-wood-hairline)] pb-3">
+          <div className="flex items-center gap-2.5">
+            <ShieldIcon size={18} className="text-[var(--color-brass)]" />
+            <div>
+              <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                خطة الطوارئ والنسخ الاحتياطي الورقي (CSV)
+              </h3>
+              <p className="text-xs text-[var(--text-secondary)]">
+                يُنزّل جميع الطلائع والأرصدة والمخزون وكل الطلبات منذ بداية الفعالية دون حد الـ 50
+                طلباً، لمتابعة الفعالية على الورق أو Excel إذا انقطع الإنترنت.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          <Button
+            variant="primary"
+            size="md"
+            loading={exportKindPending === 'full'}
+            disabled={exportKindPending !== null && exportKindPending !== 'full'}
+            icon={<PrintIcon size={16} />}
+            onClick={() => void handleDownloadBackup('full')}
+          >
+            تصدير ملف الطوارئ الشامل (CSV)
+          </Button>
+          <Button
+            variant="outline"
+            size="md"
+            loading={exportKindPending === 'teams'}
+            disabled={exportKindPending !== null && exportKindPending !== 'teams'}
+            icon={<UsersIcon size={16} />}
+            onClick={() => void handleDownloadBackup('teams')}
+          >
+            أرصدة الطلائع فقط (CSV)
+          </Button>
+          <Button
+            variant="outline"
+            size="md"
+            loading={exportKindPending === 'orders'}
+            disabled={exportKindPending !== null && exportKindPending !== 'orders'}
+            icon={<ScrollIcon size={16} />}
+            onClick={() => void handleDownloadBackup('orders')}
+          >
+            سجل كل الطلبات (CSV)
+          </Button>
+        </div>
+
+        {lastExportSummary && (
+          <p className="rounded-[var(--radius-md)] border border-[var(--border-wood-hairline)] bg-[var(--surface-card-alt)] px-3 py-2 text-xs font-medium text-[var(--text-secondary)]">
+            {lastExportSummary}
+          </p>
+        )}
       </Card>
     </div>
   );

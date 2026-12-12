@@ -424,10 +424,13 @@ function createInMemoryHarness(): {
             return { rows: [], rowCount: 0 };
           }
           const stock = sql.includes('VALUES ($1, 0, 0') ? 0 : Number(values[1]);
+          const nextInitialStock = existing
+            ? Math.max(stock, existing.initial_stock + (stock - existing.stock))
+            : stock;
           target.inventory.set(productId, {
             product_id: productId,
             stock,
-            initial_stock: existing?.initial_stock ?? stock,
+            initial_stock: nextInitialStock,
             updated_at: new Date(),
           });
           return { rows: [], rowCount: 1 };

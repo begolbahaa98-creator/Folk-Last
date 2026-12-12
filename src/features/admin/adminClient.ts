@@ -10,6 +10,7 @@ import type {
   SettingsDoc,
   TeamDoc,
 } from '../../types/models';
+import type { AdminFullExportPayload } from './adminExport';
 
 export type { CursorToken };
 
@@ -124,6 +125,10 @@ export async function fetchAdminBootstrap(): Promise<AdminBootstrapResponse> {
   return apiRequest<AdminBootstrapResponse>('/api/admin/bootstrap');
 }
 
+export async function fetchAdminFullExport(): Promise<AdminFullExportPayload> {
+  return apiRequest<AdminFullExportPayload>('/api/admin/export');
+}
+
 export async function fetchAdminTeams(): Promise<{ teams: TeamDoc[] }> {
   return apiRequest<{ teams: TeamDoc[] }>('/api/admin/teams');
 }
@@ -199,6 +204,13 @@ export async function adminUpdateTeamName(teamId: string, name: string) {
   );
 }
 
+export async function adminDeleteTeam(teamId: string) {
+  return apiRequest<{ teamId: string; teamName: string; deleted: boolean }>(
+    `/api/admin/teams/${encodeURIComponent(teamId)}`,
+    { method: 'DELETE' },
+  );
+}
+
 export async function adminAdjustCredit(
   payload: AdjustCreditPayload,
 ): Promise<AdjustCreditResponse> {
@@ -265,6 +277,8 @@ export function getAuditActionLabel(action: string): string {
       return 'تغيير حالة تفعيل فريق';
     case 'updateTeamName':
       return 'تعديل اسم فريق';
+    case 'deleteTeam':
+      return 'حذف طليعة تجريبية';
     case 'adjustCredit':
       return 'تعديل رصيد نقاط';
     case 'createProduct':
@@ -283,6 +297,8 @@ export function getAuditActionLabel(action: string): string {
       return 'تحديث إعدادات الورشة';
     case 'bootstrapAdmin':
       return 'تفعيل حساب المشرف الأول';
+    case 'productionReset':
+      return 'تصفير بيانات التجربة قبل الإطلاق';
     default:
       return action;
   }

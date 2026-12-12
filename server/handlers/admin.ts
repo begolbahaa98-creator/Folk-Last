@@ -10,11 +10,13 @@ import {
   invalidateSettingsCache,
   mapSettingsRow,
 } from '../lib/settingsCache.ts';
+import { invalidateTeamStatusCache } from '../lib/teamStatusCache.ts';
 import {
   AdjustCreditSchema,
   BulkImportProductsSchema,
   CancelOrderSchema,
   CreateTeamSchema,
+  DeleteTeamSchema,
   RegenerateTeamCodeSchema,
   SetProductActiveSchema,
   SetStoreOpenSchema,
@@ -177,6 +179,8 @@ export async function handleRegenerateTeamCode(
     });
   });
 
+  invalidateTeamStatusCache(input.teamId);
+
   return {
     teamId: input.teamId,
     code: plaintextCode,
@@ -213,6 +217,8 @@ export async function handleSetTeamActive(
       },
     });
   });
+
+  invalidateTeamStatusCache(input.teamId);
 
   return {
     teamId: input.teamId,
@@ -258,6 +264,64 @@ export async function handleUpdateTeamName(
     teamId: input.teamId,
     name: input.name,
   };
+}
+
+export async function handleDeleteTeam(
+  rawData: unknown,
+  actor: SessionActor | null | undefined,
+  deps: AdminHandlerDeps,
+) {
+  const admin = requireAdmin(actor);
+  const input = parseInput(DeleteTeamSchema, rawData);
+
+  const runTx = deps.runTransaction ?? defaultTxRunner(deps.db as Pool);
+  const deletedResult = await runTx(async (tx) => {
+    const teamRes = await tx.query<{ id: string; name: string }>(
+      'SELECT id, name FROM teams WHERE id = $1 FOR UPDATE',
+      [input.teamId],
+    );
+    if (!teamRes.rowCount || !teamRes.rows[0]) {
+      throw new AppError('not-found', 'الفريق غير موجود.');
+    }
+    const teamName = teamRes.rows[0].name;
+
+    const ordersCheck = await tx.query<{ active_order_count: number }>(
+      "SELECT COUNT(*)::int AS active_order_count FROM orders WHERE team_id = $1 AND status <> 'cancelled'",
+      [input.teamId],
+    );
+    const activeCount = Number(ordersCheck.rows[0]?.active_order_count ?? 0);
+    if (activeCount > 0) {
+      throw new AppError(
+        'failed-precondition',
+        'لا يمكن حذف طليعة لديها طلبات نشطة أو مسلّمة. ألغِ الطلبات غير المسلّمة أو عطّل الطليعة بدلاً من حذفها.',
+      );
+    }
+
+    await tx.query('DELETE FROM ledger WHERE team_id = $1', [input.teamId]);
+    await tx.query('DELETE FROM orders WHERE team_id = $1', [input.teamId]);
+    await tx.query('DELETE FROM team_security WHERE team_id = $1', [input.teamId]);
+    await tx.query('DELETE FROM teams WHERE id = $1', [input.teamId]);
+
+    await writeAuditLog(tx, {
+      action: 'deleteTeam',
+      actorUid: admin.uid,
+      actorEmail: admin.email,
+      targetType: 'team',
+      targetId: input.teamId,
+      details: {
+        teamName,
+      },
+    });
+
+    return {
+      teamId: input.teamId,
+      teamName,
+      deleted: true,
+    };
+  });
+
+  invalidateTeamStatusCache(input.teamId);
+  return deletedResult;
 }
 
 export async function handleAdjustCredit(
@@ -401,6 +465,7 @@ export async function handleUpsertProduct(
         `INSERT INTO inventory (product_id, stock, initial_stock, updated_at)
          VALUES ($1, $2, $2, NOW())
          ON CONFLICT (product_id) DO UPDATE SET
+           initial_stock = GREATEST(EXCLUDED.stock, inventory.initial_stock + (EXCLUDED.stock - inventory.stock)),
            stock = EXCLUDED.stock,
            updated_at = NOW()`,
         [productId, input.stock],
@@ -631,10 +696,9 @@ export async function handleCancelOrder(
       order_number: string;
       total: number;
       items: Array<{ productId?: string; qty?: number }>;
-    }>(
-      'SELECT status, team_id, order_number, total, items FROM orders WHERE id = $1 FOR UPDATE',
-      [input.orderId],
-    );
+    }>('SELECT status, team_id, order_number, total, items FROM orders WHERE id = $1 FOR UPDATE', [
+      input.orderId,
+    ]);
     if (!orderRes.rowCount || !orderRes.rows[0]) {
       throw new AppError('not-found', 'الطلب غير موجود.');
     }
@@ -666,8 +730,12 @@ export async function handleCancelOrder(
     }
 
     const itemsToRestore = (Array.isArray(order.items) ? order.items : [])
-      .filter((i): i is { productId: string; qty: number } =>
-        typeof i.productId === 'string' && typeof i.qty === 'number' && Number.isInteger(i.qty) && i.qty > 0,
+      .filter(
+        (i): i is { productId: string; qty: number } =>
+          typeof i.productId === 'string' &&
+          typeof i.qty === 'number' &&
+          Number.isInteger(i.qty) &&
+          i.qty > 0,
       )
       .sort((a, b) => a.productId.localeCompare(b.productId));
 

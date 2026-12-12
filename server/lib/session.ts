@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Request, Response } from 'express';
+import { AppError } from '../errors.ts';
 import type { SessionActor } from './validators.ts';
 
 const scrypt = promisify(scryptCb);
@@ -10,10 +11,16 @@ const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 
 const runtimeSessionSecret = randomBytes(32).toString('hex');
 
-function getSessionSecret(): string {
+export function getSessionSecret(): string {
   const configured = process.env.SESSION_SECRET?.trim();
   if (configured && configured.length >= 16) {
     return configured;
+  }
+  if (process.env.NODE_ENV === 'production' && !process.env.VITEST) {
+    throw new AppError(
+      'failed-precondition',
+      'إعدادات الأمان (SESSION_SECRET) غير مكتملة على الخادم.',
+    );
   }
   return runtimeSessionSecret;
 }
@@ -57,7 +64,9 @@ export function verifySessionToken(
   }
 
   try {
-    const decoded = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as Partial<SessionPayload>;
+    const decoded = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8'),
+    ) as Partial<SessionPayload>;
     if (!decoded || typeof decoded.uid !== 'string' || typeof decoded.exp !== 'number') {
       return null;
     }

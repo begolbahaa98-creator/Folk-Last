@@ -5,6 +5,8 @@ import { SEED_PRODUCTS_DATA, SEED_SETTINGS_DATA } from '../src/data/seedCatalog.
 import { SETTINGS_ROW_ID } from './constants.ts';
 import { AppError } from './errors.ts';
 
+import { logError } from './lib/logger.ts';
+
 export const NEON_TARGET = {
   projectId: 'dawn-tree-79096730',
   orgId: 'org-frosty-queen-96544898',
@@ -63,14 +65,16 @@ export function getPool(): Pool {
   poolConnectionString = connectionString;
   pool = new Pool({
     connectionString,
-    max: 10,
+    max: 15,
     idleTimeoutMillis: 20_000,
-    connectionTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 15_000,
     ssl: shouldUseSsl(connectionString) ? { rejectUnauthorized: true } : false,
   });
 
   pool.on('error', (err) => {
-    console.error('Neon Pool unexpected error:', err instanceof Error ? err.message : err);
+    logError('neon_pool_error', {
+      message: err instanceof Error ? err.message : String(err),
+    });
   });
 
   return pool;

@@ -167,7 +167,7 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Live team balance & activation updates via SSE + low-overhead 15s visible-tab fallback
+  // Live team balance & activation updates via shared SSE (zero idle polling requests)
   useEffect(() => {
     if (status !== 'team' || !teamId) {
       return;
@@ -179,26 +179,17 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
       },
     });
 
-    const handleVisibilityOrFocus = () => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+    const handleVisibilityRestore = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
         void refreshTeamProfile();
       }
     };
 
-    const pollId = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void refreshTeamProfile();
-      }
-    }, 15_000);
-
-    window.addEventListener('focus', handleVisibilityOrFocus);
-    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityRestore);
 
     return () => {
       unsubscribeSse();
-      window.clearInterval(pollId);
-      window.removeEventListener('focus', handleVisibilityOrFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityRestore);
     };
   }, [status, teamId, refreshTeamProfile]);
 

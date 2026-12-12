@@ -16,6 +16,9 @@
     "format:check": "prettier --check \"src/**/*.{ts,tsx,css}\" \"server/**/*.ts\" \"tests/**/*.ts\" \"scripts/**/*.ts\" server.ts index.html eslint.config.js vitest.config.ts",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "seed:neon": "tsx scripts/seed-neon.ts",
+    "reconcile:neon": "tsx scripts/reconcile-neon.ts",
+    "reset:prod": "tsx scripts/reset-production-neon.ts",
+    "test:stage9:live": "tsx scripts/stress-test-stage9.ts",
     "test:functions": "vitest run tests/functions.test.ts",
     "test:all": "vitest run"
   },
