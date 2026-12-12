@@ -86,7 +86,7 @@ export function AdminLoginView() {
   };
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-hidden">
+    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip">
       <SceneBackground variant="login" />
 
       <div className="relative z-[var(--z-header)] mx-auto flex w-full max-w-6xl items-center justify-end px-4 pt-4 sm:px-6">

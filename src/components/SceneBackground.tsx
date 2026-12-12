@@ -1,4 +1,4 @@
-import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { cn } from '../lib/cn';
 import { useTheme } from '../lib/theme';
 
@@ -180,27 +180,16 @@ export function SceneBackground({
 }: SceneBackgroundProps) {
   const prefersReducedMotion = useReducedMotion();
   const { isNight } = useTheme();
-  const { scrollY } = useScroll();
 
   const skyTransition = prefersReducedMotion
     ? { duration: 0 }
-    : { duration: 0.72, ease: [0.22, 1, 0.36, 1] as const };
-
-  // Subtle GPU-composited vertical parallax on scroll; disabled when reduced motion is preferred.
-  const cloudParallaxY = useTransform(scrollY, [0, 800], prefersReducedMotion ? [0, 0] : [0, 26]);
-  const arkParallaxY = useTransform(scrollY, [0, 800], prefersReducedMotion ? [0, 0] : [0, 14]);
-  const waveMidParallaxY = useTransform(scrollY, [0, 800], prefersReducedMotion ? [0, 0] : [0, 10]);
-  const waveFrontParallaxY = useTransform(
-    scrollY,
-    [0, 800],
-    prefersReducedMotion ? [0, 0] : [0, -8],
-  );
+    : { duration: 0.48, ease: [0.22, 1, 0.36, 1] as const };
 
   return (
     <div
       aria-hidden="true"
       className={cn(
-        'pointer-events-none fixed inset-0 overflow-hidden select-none',
+        'scene-fixed-stage pointer-events-none fixed inset-x-0 top-0 overflow-hidden select-none',
         'z-[var(--z-scene)]',
         className,
       )}
@@ -225,22 +214,36 @@ export function SceneBackground({
         }}
       />
 
-      {/* Soft night-to-dawn horizon glow shown on the login scene */}
+      {/* Soft night-to-dawn horizon glow shown on the login scene (cross-faded without gradient snaps) */}
       {variant === 'login' && (
-        <motion.div
-          initial={false}
-          animate={{
-            opacity: surging ? 0.92 : isNight ? 0.36 : 0.65,
-            scale: surging ? 1.08 : 1,
-          }}
-          transition={skyTransition}
-          className="absolute inset-x-0 top-[30%] h-[24%]"
-          style={{
-            background: isNight
-              ? 'radial-gradient(ellipse 72% 70% at 50% 95%, rgba(201,154,62,0.28) 0%, rgba(28,60,82,0.12) 60%, transparent 100%)'
-              : 'radial-gradient(ellipse 78% 72% at 50% 95%, rgba(243,231,208,0.88) 0%, rgba(201,154,62,0.24) 52%, transparent 100%)',
-          }}
-        />
+        <>
+          <motion.div
+            initial={false}
+            animate={{
+              opacity: isNight ? 0 : surging ? 0.92 : 0.65,
+              scale: surging ? 1.08 : 1,
+            }}
+            transition={skyTransition}
+            className="absolute inset-x-0 top-[30%] h-[24%]"
+            style={{
+              background:
+                'radial-gradient(ellipse 78% 72% at 50% 95%, rgba(243,231,208,0.88) 0%, rgba(201,154,62,0.24) 52%, transparent 100%)',
+            }}
+          />
+          <motion.div
+            initial={false}
+            animate={{
+              opacity: isNight ? (surging ? 0.92 : 0.42) : 0,
+              scale: surging ? 1.08 : 1,
+            }}
+            transition={skyTransition}
+            className="absolute inset-x-0 top-[30%] h-[24%]"
+            style={{
+              background:
+                'radial-gradient(ellipse 72% 70% at 50% 95%, rgba(201,154,62,0.28) 0%, rgba(28,60,82,0.12) 60%, transparent 100%)',
+            }}
+          />
+        </>
       )}
 
       {/* Day sea base below horizon */}
@@ -264,16 +267,12 @@ export function SceneBackground({
       />
 
       {/* Drifting clouds gliding upward/out smoothly as Night arrives */}
-      <motion.div
-        dir="ltr"
-        style={{ y: cloudParallaxY }}
-        className="absolute inset-x-0 top-14 h-[26%] overflow-hidden will-change-transform"
-      >
+      <div dir="ltr" className="absolute inset-x-0 top-14 h-[26%] overflow-hidden">
         <motion.div
           initial={false}
           animate={{
             opacity: isNight ? 0 : 1,
-            y: isNight ? -20 : 0,
+            y: isNight ? -18 : 0,
             scale: isNight ? 0.98 : 1,
           }}
           transition={skyTransition}
@@ -298,19 +297,15 @@ export function SceneBackground({
             <LowCloudsSvg />
           </div>
         </motion.div>
-      </motion.div>
+      </div>
 
       {/* Night Stars & Crescent Moon fading smoothly into the upper sky without clipping */}
-      <motion.div
-        dir="ltr"
-        style={{ y: cloudParallaxY }}
-        className="absolute inset-x-0 top-0 h-[44%] will-change-transform"
-      >
+      <div dir="ltr" className="absolute inset-x-0 top-0 h-[44%]">
         <motion.div
           initial={false}
           animate={{
             opacity: isNight ? 1 : 0,
-            y: isNight ? 0 : 18,
+            y: isNight ? 0 : 14,
             scale: isNight ? 1 : 0.96,
           }}
           transition={skyTransition}
@@ -321,7 +316,7 @@ export function SceneBackground({
             <NightMoonSvg animated={!prefersReducedMotion && isNight} />
           </div>
         </motion.div>
-      </motion.div>
+      </div>
 
       {/* Wave Layer 1: Distant horizon wave (behind the ark) */}
       <div className="absolute inset-x-0 top-[40%] h-[16%]">
@@ -339,10 +334,9 @@ export function SceneBackground({
         </svg>
       </div>
 
-      {/* Unified Noah's Ark SVG anchored at the horizon waterline; surges gently forward on login success */}
+      {/* Unified Noah's Ark SVG anchored stably at the horizon waterline */}
       {showArk && (
-        <motion.div
-          style={{ y: arkParallaxY }}
+        <div
           className={cn(
             'absolute bottom-[49%] w-[270px] sm:w-[340px] lg:w-[400px]',
             variant === 'login'
@@ -371,10 +365,7 @@ export function SceneBackground({
           >
             <svg
               viewBox="0 0 420 205"
-              className={cn(
-                'h-auto w-full drop-shadow-[0_14px_20px_rgba(31,78,90,0.28)]',
-                !prefersReducedMotion && 'animate-ark-rock',
-              )}
+              className={cn('h-auto w-full', !prefersReducedMotion && 'animate-ark-rock')}
               fill="none"
             >
               <defs>
@@ -383,6 +374,9 @@ export function SceneBackground({
                   <stop offset="100%" stopColor="#F5C76B" stopOpacity="0" />
                 </radialGradient>
               </defs>
+
+              {/* Soft lightweight water reflection shadow under hull (replaces expensive CSS drop-shadow filter) */}
+              <ellipse cx="210" cy="187" rx="138" ry="11" fill="#13323C" fillOpacity="0.34" />
 
               {/* Upper deckhouse / cabin */}
               <path
@@ -596,14 +590,11 @@ export function SceneBackground({
               />
             </svg>
           </motion.div>
-        </motion.div>
+        </div>
       )}
 
       {/* Wave Layer 2: Mid-back sea swell */}
-      <motion.div
-        style={{ y: waveMidParallaxY }}
-        className="absolute inset-x-0 top-[46%] h-[22%] will-change-transform"
-      >
+      <div className="absolute inset-x-0 top-[46%] h-[22%]">
         <svg
           viewBox="0 0 1440 200"
           preserveAspectRatio="none"
@@ -623,7 +614,7 @@ export function SceneBackground({
             className="svg-theme-fill"
           />
         </svg>
-      </motion.div>
+      </div>
 
       {/* Wave Layer 3: Mid-front sea wave */}
       <div className="absolute inset-x-0 top-[55%] h-[24%]">
@@ -649,10 +640,7 @@ export function SceneBackground({
       </div>
 
       {/* Wave Layer 4: Foreground deep water */}
-      <motion.div
-        style={{ y: waveFrontParallaxY }}
-        className="absolute inset-x-0 bottom-0 top-[68%] will-change-transform"
-      >
+      <div className="absolute inset-x-0 bottom-0 top-[68%]">
         <svg
           viewBox="0 0 1440 260"
           preserveAspectRatio="none"
@@ -664,7 +652,7 @@ export function SceneBackground({
             className="svg-theme-fill"
           />
         </svg>
-      </motion.div>
+      </div>
     </div>
   );
 }

@@ -8,6 +8,7 @@
     color: var(--text-primary);
     background-color: var(--surface-page);
     direction: rtl;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -15,12 +16,9 @@
   body {
     margin: 0;
     min-height: 100dvh;
-    overflow-x: hidden;
+    overflow-x: clip;
     background-color: var(--surface-page);
     color: var(--text-primary);
-    transition:
-      background-color 500ms var(--ease-ark),
-      color 300ms var(--ease-ark);
   }
 
   h1,
@@ -43,20 +41,33 @@
   }
 }
 
+/* Lock fixed scene backdrop to large viewport height so mobile URL bar show/hide never shifts waves or Ark */
+.scene-fixed-stage {
+  height: 100vh;
+  height: 100lvh;
+  min-height: 100%;
+  transform: translate3d(0, 0, 0);
+  contain: layout paint size;
+}
+
+/* Synchronized Day/Night color transition across cards, inputs, labels, and SVG scene */
+html.theme-transitioning,
+html.theme-transitioning * {
+  transition-property: color, background-color, border-color, fill, stroke, box-shadow !important;
+  transition-duration: 480ms !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
 /* Subtle wood plank & adaptive parchment/midnight-deck surface utilities */
 .surface-cream-card {
   background-color: var(--surface-card);
   background-image: linear-gradient(
     180deg,
-    var(--surface-card-gradient-top) 0%,
-    var(--surface-card-gradient-bottom) 100%
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(0, 0, 0, 0.03) 100%
   );
   border: 1px solid var(--border-wood-hairline);
   box-shadow: var(--shadow-card);
-  transition:
-    background-color 400ms var(--ease-ark),
-    border-color 400ms var(--ease-ark),
-    color 300ms var(--ease-ark);
 }
 
 .surface-wood-panel {
@@ -71,9 +82,6 @@
   border: 1px solid var(--border-cream-hairline);
   box-shadow: var(--shadow-wood);
   color: var(--color-cream);
-  transition:
-    background-color 400ms var(--ease-ark),
-    border-color 400ms var(--ease-ark);
 }
 
 @media print {

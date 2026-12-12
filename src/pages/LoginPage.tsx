@@ -102,7 +102,7 @@ export function LoginPage() {
   };
 
   return (
-    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-hidden">
+    <div className="relative flex min-h-dvh w-full flex-col justify-between overflow-x-clip">
       <SceneBackground variant="login" surging={isSurging} />
 
       {/* Minimal top corner theme switch */}

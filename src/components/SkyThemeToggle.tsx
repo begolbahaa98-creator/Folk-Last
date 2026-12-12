@@ -20,11 +20,11 @@ export function SkyThemeToggle({ size = 'sm', className }: SkyThemeToggleProps) 
 
   const springTransition = prefersReducedMotion
     ? { duration: 0 }
-    : { type: 'spring' as const, stiffness: 280, damping: 24, mass: 0.9 };
+    : { type: 'spring' as const, stiffness: 240, damping: 24, mass: 0.9 };
 
   const fadeTransition = prefersReducedMotion
     ? { duration: 0 }
-    : { duration: 0.42, ease: [0.22, 1, 0.36, 1] as const };
+    : { duration: 0.48, ease: [0.22, 1, 0.36, 1] as const };
 
   return (
     <button
@@ -67,7 +67,7 @@ export function SkyThemeToggle({ size = 'sm', className }: SkyThemeToggleProps) 
         }}
       />
 
-      {/* Atmospheric halo rings tracking behind the celestial orb */}
+      {/* Atmospheric halo rings tracking behind the celestial orb with smooth opacity cross-fade */}
       <motion.span
         aria-hidden="true"
         initial={false}
@@ -82,26 +82,52 @@ export function SkyThemeToggle({ size = 'sm', className }: SkyThemeToggleProps) 
         }}
         className="pointer-events-none absolute flex items-center justify-center"
       >
-        <span
-          className="absolute rounded-full transition-colors duration-500"
-          style={{
-            width: `${orbSize * 2.15}px`,
-            height: `${orbSize * 2.15}px`,
-            background: isNight
-              ? 'radial-gradient(circle, rgba(243,231,208,0.16) 0%, transparent 72%)'
-              : 'radial-gradient(circle, rgba(255,245,205,0.34) 0%, transparent 72%)',
-          }}
-        />
-        <span
-          className="absolute rounded-full transition-colors duration-500"
-          style={{
-            width: `${orbSize * 1.55}px`,
-            height: `${orbSize * 1.55}px`,
-            background: isNight
-              ? 'radial-gradient(circle, rgba(243,231,208,0.2) 0%, transparent 72%)'
-              : 'radial-gradient(circle, rgba(255,240,180,0.42) 0%, transparent 72%)',
-          }}
-        />
+        <motion.span
+          initial={false}
+          animate={{ opacity: isNight ? 0 : 1 }}
+          transition={fadeTransition}
+          className="absolute inset-0 flex items-center justify-center"
+        >
+          <span
+            className="absolute rounded-full"
+            style={{
+              width: `${orbSize * 2.15}px`,
+              height: `${orbSize * 2.15}px`,
+              background: 'radial-gradient(circle, rgba(255,245,205,0.34) 0%, transparent 72%)',
+            }}
+          />
+          <span
+            className="absolute rounded-full"
+            style={{
+              width: `${orbSize * 1.55}px`,
+              height: `${orbSize * 1.55}px`,
+              background: 'radial-gradient(circle, rgba(255,240,180,0.42) 0%, transparent 72%)',
+            }}
+          />
+        </motion.span>
+        <motion.span
+          initial={false}
+          animate={{ opacity: isNight ? 1 : 0 }}
+          transition={fadeTransition}
+          className="absolute inset-0 flex items-center justify-center"
+        >
+          <span
+            className="absolute rounded-full"
+            style={{
+              width: `${orbSize * 2.15}px`,
+              height: `${orbSize * 2.15}px`,
+              background: 'radial-gradient(circle, rgba(243,231,208,0.16) 0%, transparent 72%)',
+            }}
+          />
+          <span
+            className="absolute rounded-full"
+            style={{
+              width: `${orbSize * 1.55}px`,
+              height: `${orbSize * 1.55}px`,
+              background: 'radial-gradient(circle, rgba(243,231,208,0.2) 0%, transparent 72%)',
+            }}
+          />
+        </motion.span>
       </motion.span>
 
       {/* Daytime clouds gliding smoothly out at night */}
