@@ -4,7 +4,6 @@ import { Layout } from '../app/Layout';
 import { CheckIcon, CloseIcon, ScrollIcon } from '../components/icons';
 import { OrderQrCode } from '../components/orders/OrderQrCode';
 import { Button, Card, Modal, PageTransition, Skeleton } from '../components/ui';
-import type { CursorToken } from '../features/admin/adminClient';
 import { useTeamSession } from '../features/auth/TeamSessionContext';
 import {
   formatArabicTimestamp,
@@ -13,7 +12,7 @@ import {
 } from '../features/orders/orderDisplay';
 import { useStore } from '../features/store/StoreContext';
 import { apiRequest, subscribeServerEvents } from '../lib/api';
-import type { LedgerEntryDoc, OrderDoc } from '../types/models';
+import type { CursorToken, LedgerEntryDoc, OrderDoc } from '../types/models';
 
 const PAGE_SIZE = 20;
 
@@ -49,46 +48,52 @@ export function OrdersPage() {
   const [isLedgerLoading, setIsLedgerLoading] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
 
-  const fetchLatestOrders = useCallback(async () => {
-    if (!teamId) return;
-    try {
-      const res = await apiRequest<{
-        orders: OrderDoc[];
-        hasMore: boolean;
-        nextCursor: CursorToken | null;
-      }>(`/api/orders?limit=${PAGE_SIZE}`);
-      setLiveOrders(res.orders ?? []);
-      setLiveLastCursor(res.nextCursor ?? null);
-      setHasMoreFromLiveWindow(Boolean(res.hasMore));
-      setOrdersError(null);
-    } catch {
-      setOrdersError('تعذر تحميل قائمة الطلبات حالياً. تحقق من الاتصال وحاول مجدداً.');
-    } finally {
-      setIsOrdersLoading(false);
-    }
-  }, [teamId]);
-
   useEffect(() => {
     if (!teamId) return;
-    void fetchLatestOrders();
+
+    let mounted = true;
+    const loadLatestOrders = async () => {
+      try {
+        const res = await apiRequest<{
+          orders: OrderDoc[];
+          hasMore: boolean;
+          nextCursor: CursorToken | null;
+        }>(`/api/orders?limit=${PAGE_SIZE}`);
+        if (!mounted) return;
+        setLiveOrders(res.orders ?? []);
+        setLiveLastCursor(res.nextCursor ?? null);
+        setHasMoreFromLiveWindow(Boolean(res.hasMore));
+        setOrdersError(null);
+      } catch {
+        if (!mounted) return;
+        setOrdersError('تعذر تحميل قائمة الطلبات حالياً. تحقق من الاتصال وحاول مجدداً.');
+      } finally {
+        if (mounted) {
+          setIsOrdersLoading(false);
+        }
+      }
+    };
+
+    void loadLatestOrders();
 
     const unsubscribeSse = subscribeServerEvents({
       onOrdersUpdated: () => {
-        void fetchLatestOrders();
+        void loadLatestOrders();
       },
     });
 
     const pollId = window.setInterval(() => {
       if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-        void fetchLatestOrders();
+        void loadLatestOrders();
       }
     }, 15_000);
 
     return () => {
+      mounted = false;
       unsubscribeSse();
       window.clearInterval(pollId);
     };
-  }, [teamId, fetchLatestOrders]);
+  }, [teamId]);
 
   const combinedOrders = useMemo(() => {
     if (olderOrders.length === 0) return liveOrders;

@@ -15,6 +15,11 @@ export type StockStatus = 'available' | 'low' | 'out';
 
 export type TimestampValue = string | number;
 
+export interface CursorToken {
+  createdAt: string;
+  id: string;
+}
+
 export interface TeamDoc {
   id: string;
   name: string;

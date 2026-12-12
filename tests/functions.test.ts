@@ -179,7 +179,7 @@ function createInMemoryHarness(): {
   runTransaction: TransactionRunner;
   state: InMemoryState;
 } {
-  let state: InMemoryState = {
+  const state: InMemoryState = {
     settings: new Map(),
     teams: new Map(),
     teamSecurity: new Map(),

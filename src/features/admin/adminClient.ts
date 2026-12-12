@@ -2,6 +2,7 @@ import { apiRequest, extractCallableError } from '../../lib/api';
 import type {
   ArkProgressRule,
   AuditLogDoc,
+  CursorToken,
   LedgerEntryDoc,
   OrderDoc,
   ProductCategory,
@@ -10,10 +11,7 @@ import type {
   TeamDoc,
 } from '../../types/models';
 
-export interface CursorToken {
-  createdAt: string;
-  id: string;
-}
+export type { CursorToken };
 
 export interface CreateTeamPayload {
   name: string;
