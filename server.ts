@@ -3,7 +3,8 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { NEON_TARGET, closePool, ensureSchemaAndSeed, isDatabaseConfigured } from './server/db.ts';
+import helmet from 'helmet';
+import { closePool, ensureSchemaAndSeed, isDatabaseConfigured } from './server/db.ts';
 import { AppError } from './server/errors.ts';
 import {
   handleAdjustCredit,
@@ -293,6 +294,27 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
+  // Security headers via Helmet (CSP, HSTS, X-Frame-Options, etc.)
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'https:'],
+          fontSrc: ["'self'"],
+          connectSrc: ["'self'"],
+        },
+      },
+      hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    }),
+  );
+
   app.use((req, res, next) => {
     const authReq = req as RequestWithAuth;
     const incomingRequestId = req.get('x-request-id')?.trim();
@@ -421,8 +443,6 @@ export function createApp() {
           ok: true,
           databaseConfigured: false,
           databaseReady: false,
-          neonProjectId: NEON_TARGET.projectId,
-          neonOrgId: NEON_TARGET.orgId,
         });
         return;
       }
@@ -434,16 +454,12 @@ export function createApp() {
           ok: true,
           databaseConfigured: true,
           databaseReady: true,
-          neonProjectId: NEON_TARGET.projectId,
-          neonOrgId: NEON_TARGET.orgId,
         });
       } catch {
         res.status(503).json({
           ok: false,
           databaseConfigured: true,
           databaseReady: false,
-          neonProjectId: NEON_TARGET.projectId,
-          neonOrgId: NEON_TARGET.orgId,
         });
       }
     }),
@@ -457,8 +473,6 @@ export function createApp() {
       if (!configured) {
         res.json({
           databaseConfigured: false,
-          neonProjectId: NEON_TARGET.projectId,
-          neonOrgId: NEON_TARGET.orgId,
           status: 'anonymous',
           teamId: null,
           team: null,
@@ -471,8 +485,6 @@ export function createApp() {
       if (!req.actor) {
         res.json({
           databaseConfigured: true,
-          neonProjectId: NEON_TARGET.projectId,
-          neonOrgId: NEON_TARGET.orgId,
           status: 'anonymous',
           teamId: null,
           team: null,
@@ -484,8 +496,6 @@ export function createApp() {
       if (req.actor.role === 'admin') {
         res.json({
           databaseConfigured: true,
-          neonProjectId: NEON_TARGET.projectId,
-          neonOrgId: NEON_TARGET.orgId,
           status: 'admin',
           teamId: null,
           team: null,
@@ -517,8 +527,6 @@ export function createApp() {
           clearSessionCookie(res);
           res.json({
             databaseConfigured: true,
-            neonProjectId: NEON_TARGET.projectId,
-            neonOrgId: NEON_TARGET.orgId,
             status: 'anonymous',
             teamId: null,
             team: null,
@@ -532,8 +540,6 @@ export function createApp() {
 
         res.json({
           databaseConfigured: true,
-          neonProjectId: NEON_TARGET.projectId,
-          neonOrgId: NEON_TARGET.orgId,
           status: 'team',
           teamId: row.id,
           team: mapTeamRow(row),
@@ -544,8 +550,6 @@ export function createApp() {
 
       res.json({
         databaseConfigured: true,
-        neonProjectId: NEON_TARGET.projectId,
-        neonOrgId: NEON_TARGET.orgId,
         status: 'anonymous',
         teamId: null,
         team: null,
@@ -635,7 +639,7 @@ export function createApp() {
     res.json({ ok: true });
   });
 
-  // SSE stream replacing Firestore onSnapshot
+  // SSE stream for live updates
   app.get(
     '/api/events',
     asyncRoute(async (req, res) => {
@@ -1521,7 +1525,7 @@ export function createApp() {
     }),
   );
 
-  // Admin mutation endpoints (1:1 port of the 11 admin Cloud Functions)
+  // Admin mutation endpoints (Admin mutation endpoints)
   app.post(
     '/api/admin/teams',
     asyncRoute(async (req, res) => {

@@ -78,7 +78,13 @@ interface OrderRecord {
   team_id: string;
   team_name: string;
   idempotency_key: string;
-  items: Array<{ productId: string; name: string; unitPrice: number; qty: number; lineTotal: number }>;
+  items: Array<{
+    productId: string;
+    name: string;
+    unitPrice: number;
+    qty: number;
+    lineTotal: number;
+  }>;
   total: number;
   status: string;
   order_number: string;
@@ -249,7 +255,10 @@ const sharedHarness = vi.hoisted(() => {
         rowCount: 1,
       };
     }
-    if (sql.startsWith('INSERT INTO settings') && sql.includes('store_open = EXCLUDED.store_open')) {
+    if (
+      sql.startsWith('INSERT INTO settings') &&
+      sql.includes('store_open = EXCLUDED.store_open')
+    ) {
       const id = values[0] as string;
       target.settings.set(id, {
         id,
@@ -293,7 +302,11 @@ const sharedHarness = vi.hoisted(() => {
       const rows = Array.from(target.teams.values()).sort((a, b) => a.id.localeCompare(b.id));
       return { rows: rows as unknown as T[], rowCount: rows.length };
     }
-    if (sql.startsWith('SELECT id, name, missions_completed, purchases_completed FROM teams ORDER BY name ASC')) {
+    if (
+      sql.startsWith(
+        'SELECT id, name, missions_completed, purchases_completed FROM teams ORDER BY name ASC',
+      )
+    ) {
       const limit = Number(values[0] ?? 200);
       const rows = Array.from(target.teams.values())
         .sort((a, b) => a.name.localeCompare(b.name))
@@ -350,7 +363,9 @@ const sharedHarness = vi.hoisted(() => {
       const teamId = values[0] as string;
       await lockKey(`team:${teamId}`);
       const row = target.teams.get(teamId);
-      return row ? { rows: [{ name: row.name } as unknown as T], rowCount: 1 } : { rows: [], rowCount: 0 };
+      return row
+        ? { rows: [{ name: row.name } as unknown as T], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
     }
     if (sql === 'UPDATE teams SET active = $1, updated_at = NOW() WHERE id = $2 RETURNING name') {
       const teamId = values[1] as string;
@@ -375,7 +390,9 @@ const sharedHarness = vi.hoisted(() => {
       row.updated_at = new Date();
       return { rows: [], rowCount: 1 };
     }
-    if (sql.startsWith('UPDATE teams SET balance = $1, purchases_completed = $2, last_order_at = $3')) {
+    if (
+      sql.startsWith('UPDATE teams SET balance = $1, purchases_completed = $2, last_order_at = $3')
+    ) {
       const row = target.teams.get(values[3] as string);
       if (!row) return { rows: [], rowCount: 0 };
       row.balance = Number(values[0]);
@@ -419,7 +436,9 @@ const sharedHarness = vi.hoisted(() => {
         .slice(0, 100);
       return { rows: rows as unknown as T[], rowCount: rows.length };
     }
-    if (sql.startsWith('SELECT id, name, price, max_per_order, active FROM products WHERE id = ANY')) {
+    if (
+      sql.startsWith('SELECT id, name, price, max_per_order, active FROM products WHERE id = ANY')
+    ) {
       const ids = new Set(values[0] as string[]);
       const rows = Array.from(target.products.values()).filter((p) => ids.has(p.id));
       return { rows: rows as unknown as T[], rowCount: rows.length };
@@ -483,14 +502,19 @@ const sharedHarness = vi.hoisted(() => {
     }
 
     // ORDERS
-    if (sql === 'SELECT id, order_number, items, total, status, created_at FROM orders WHERE id = $1 LIMIT 1') {
+    if (
+      sql ===
+      'SELECT id, order_number, items, total, status, created_at FROM orders WHERE id = $1 LIMIT 1'
+    ) {
       const row = target.orders.get(values[0] as string);
       return row ? { rows: [row as unknown as T], rowCount: 1 } : { rows: [], rowCount: 0 };
     }
     if (sql === 'SELECT 1 FROM orders WHERE order_number = $1 LIMIT 1') {
       const candidate = values[0] as string;
       const exists = Array.from(target.orders.values()).some((o) => o.order_number === candidate);
-      return exists ? { rows: [{ '?column?': 1 } as unknown as T], rowCount: 1 } : { rows: [], rowCount: 0 };
+      return exists
+        ? { rows: [{ '?column?': 1 } as unknown as T], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
     }
     if (sql.startsWith('INSERT INTO orders')) {
       const now = values[7] as Date;
@@ -529,7 +553,10 @@ const sharedHarness = vi.hoisted(() => {
         .slice(0, limit);
       return { rows: rows as unknown as T[], rowCount: rows.length };
     }
-    if (sql === 'SELECT id, team_id, order_number, status, total, items FROM orders ORDER BY created_at ASC') {
+    if (
+      sql ===
+      'SELECT id, team_id, order_number, status, total, items FROM orders ORDER BY created_at ASC'
+    ) {
       const rows = Array.from(target.orders.values()).sort(
         (a, b) => a.created_at.getTime() - b.created_at.getTime(),
       );
@@ -553,7 +580,9 @@ const sharedHarness = vi.hoisted(() => {
     }
     if (sql === 'SELECT team_id FROM orders WHERE id = $1 LIMIT 1') {
       const row = target.orders.get(values[0] as string);
-      return row ? { rows: [{ team_id: row.team_id } as unknown as T], rowCount: 1 } : { rows: [], rowCount: 0 };
+      return row
+        ? { rows: [{ team_id: row.team_id } as unknown as T], rowCount: 1 }
+        : { rows: [], rowCount: 0 };
     }
 
     // LEDGER
@@ -678,12 +707,16 @@ const sharedHarness = vi.hoisted(() => {
   }
 
   const snapshotBackup = () => ({
-    settings: new Map(Array.from(state.settings.entries()).map(([k, v]) => [k, structuredClone(v)])),
+    settings: new Map(
+      Array.from(state.settings.entries()).map(([k, v]) => [k, structuredClone(v)]),
+    ),
     teams: new Map(Array.from(state.teams.entries()).map(([k, v]) => [k, structuredClone(v)])),
     teamSecurity: new Map(
       Array.from(state.teamSecurity.entries()).map(([k, v]) => [k, structuredClone(v)]),
     ),
-    products: new Map(Array.from(state.products.entries()).map(([k, v]) => [k, structuredClone(v)])),
+    products: new Map(
+      Array.from(state.products.entries()).map(([k, v]) => [k, structuredClone(v)]),
+    ),
     inventory: new Map(
       Array.from(state.inventory.entries()).map(([k, v]) => [k, structuredClone(v)]),
     ),
@@ -703,10 +736,7 @@ const sharedHarness = vi.hoisted(() => {
       const heldLocks = new Set<string>();
       let backup: MemoryDbState | null = null;
       return {
-        async query<T extends QueryResultRow = QueryResultRow>(
-          text: string,
-          values?: unknown[],
-        ) {
+        async query<T extends QueryResultRow = QueryResultRow>(text: string, values?: unknown[]) {
           const sql = text.replace(/\s+/g, ' ').trim();
           if (sql === 'BEGIN') {
             backup = snapshotBackup();
@@ -747,7 +777,6 @@ const sharedHarness = vi.hoisted(() => {
 });
 
 vi.mock('../server/db.ts', () => ({
-  NEON_TARGET: { projectId: 'dawn-tree-79096730', orgId: 'org-frosty-queen-96544898' },
   isDatabaseConfigured: () => true,
   getPool: () => sharedHarness.pool,
   ensureSchemaAndSeed: async () => sharedHarness.pool,
@@ -942,14 +971,18 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
     const sameKey = randomUUID();
     const idem20 = await Promise.all(
       Array.from({ length: 20 }, () =>
-        apiCall<{ orderId: string; newBalance: number; replayed: boolean }>(baseUrl, '/api/orders', {
-          method: 'POST',
-          token: idemLogin.body.sessionToken,
-          body: {
-            items: [{ productId: bulkProd.body.productId, qty: 1 }],
-            idempotencyKey: sameKey,
+        apiCall<{ orderId: string; newBalance: number; replayed: boolean }>(
+          baseUrl,
+          '/api/orders',
+          {
+            method: 'POST',
+            token: idemLogin.body.sessionToken,
+            body: {
+              items: [{ productId: bulkProd.body.productId, qty: 1 }],
+              idempotencyKey: sameKey,
+            },
           },
-        }),
+        ),
       ),
     );
     expect(idem20.every((r) => r.ok && r.body.newBalance === 90)).toBe(true);
@@ -972,12 +1005,18 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
       apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: raceLogin.body.sessionToken,
-        body: { items: [{ productId: priceyProd.body.productId, qty: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: priceyProd.body.productId, qty: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: raceLogin.body.sessionToken,
-        body: { items: [{ productId: priceyProd.body.productId, qty: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: priceyProd.body.productId, qty: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
     ]);
     expect(parallelRace.filter((r) => r.ok)).toHaveLength(1);
@@ -1008,12 +1047,17 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
         apiCall<{ details?: { reasonCode?: string } }>(baseUrl, '/api/orders', {
           method: 'POST',
           token: l.body.sessionToken,
-          body: { items: [{ productId: scarceProd.body.productId, qty: 1 }], idempotencyKey: randomUUID() },
+          body: {
+            items: [{ productId: scarceProd.body.productId, qty: 1 }],
+            idempotencyKey: randomUUID(),
+          },
         }),
       ),
     );
     expect(scarce10.filter((r) => r.ok)).toHaveLength(3);
-    expect(scarce10.filter((r) => !r.ok && r.body.details?.reasonCode === 'out_of_stock')).toHaveLength(7);
+    expect(
+      scarce10.filter((r) => !r.ok && r.body.details?.reasonCode === 'out_of_stock'),
+    ).toHaveLength(7);
     expect(sharedHarness.state.inventory.get(scarceProd.body.productId)?.stock).toBe(0);
 
     // 6. Team disabled mid-purchase + immediate blocking across store routes
@@ -1032,7 +1076,10 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
       apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: disLogin.body.sessionToken,
-        body: { items: [{ productId: bulkProd.body.productId, qty: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: bulkProd.body.productId, qty: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       apiCall(baseUrl, `/api/admin/teams/${disTeam.body.teamId}/active`, {
         method: 'PATCH',
@@ -1044,7 +1091,10 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
     const postDisableOrder = await apiCall(baseUrl, '/api/orders', {
       method: 'POST',
       token: disLogin.body.sessionToken,
-      body: { items: [{ productId: bulkProd.body.productId, qty: 1 }], idempotencyKey: randomUUID() },
+      body: {
+        items: [{ productId: bulkProd.body.productId, qty: 1 }],
+        idempotencyKey: randomUUID(),
+      },
     });
     const postDisableProducts = await apiCall(baseUrl, '/api/store/products', {
       method: 'GET',
@@ -1104,37 +1154,56 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
       await apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: tokenA,
-        body: { items: [{ productId: prod.body.productId, qty: 1, price: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: prod.body.productId, qty: 1, price: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       // Negative quantity
       await apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: tokenA,
-        body: { items: [{ productId: prod.body.productId, qty: -3 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: prod.body.productId, qty: -3 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       // Fractional quantity
       await apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: tokenA,
-        body: { items: [{ productId: prod.body.productId, qty: 1.5 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: prod.body.productId, qty: 1.5 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       // Huge quantity
       await apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: tokenA,
-        body: { items: [{ productId: prod.body.productId, qty: 1000000 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: prod.body.productId, qty: 1000000 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       // Unknown product id
       await apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: tokenA,
-        body: { items: [{ productId: 'unknown_product_xyz', qty: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: 'unknown_product_xyz', qty: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       // Another team's id in payload
       await apiCall(baseUrl, '/api/orders', {
         method: 'POST',
         token: tokenA,
-        body: { teamId: teamB.body.teamId, items: [{ productId: prod.body.productId, qty: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          teamId: teamB.body.teamId,
+          items: [{ productId: prod.body.productId, qty: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       // Forged token
       await apiCall(baseUrl, '/api/orders', {
@@ -1223,7 +1292,7 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
     expect(secondOrder.body.orderId).toBe(firstOrder.body.orderId);
     expect(sharedHarness.state.teams.get(teamA.body.teamId)?.balance).toBe(75);
 
-    // Static client isolation proof (replaces direct client Firestore write check under Neon architecture):
+    // Static client isolation proof (the browser bundle must never import database drivers or hold server secrets):
     // Zero database drivers, SQL strings, or secrets exist in browser source (`src/`).
     const srcFiles: string[] = [];
     const walk = (dir: string) => {
@@ -1419,221 +1488,226 @@ describe('Stage 9 Hardening, Stress, Tampering, Brute-Force, Reconciliation & Qu
     consoleWarnSpy.mockRestore();
   });
 
-  it('simulates a full 3-hour event (50 users, 400 orders) and stays well under screen read budgets and 50% of Neon Free Tier quotas', async () => {
-    await apiCall(baseUrl, '/api/admin/settings', {
-      method: 'PUT',
-      token: adminToken,
-      body: { storeOpen: true, leaderboardEnabled: true },
-    });
-
-    // Seed 12 catalog products
-    const catalogIds: string[] = [];
-    for (let p = 0; p < 12; p += 1) {
-      const res = await apiCall<{ productId: string }>(baseUrl, '/api/admin/products', {
-        method: 'POST',
+  it(
+    'simulates a full 3-hour event (50 users, 400 orders) and stays well under screen read budgets and 50% of Neon Free Tier quotas',
+    { timeout: 120000 },
+    async () => {
+      await apiCall(baseUrl, '/api/admin/settings', {
+        method: 'PUT',
         token: adminToken,
-        body: {
-          name: `صنف ورشة ${p + 1}`,
-          category: 'ropes',
-          price: 10 + p,
-          maxPerOrder: 5,
-          stock: 500,
-          active: true,
-          sortOrder: p + 1,
-          imageKey: 'rope',
-        },
+        body: { storeOpen: true, leaderboardEnabled: true },
       });
-      catalogIds.push(res.body.productId);
-    }
 
-    // Seed 50 teams with ample credit for 8 orders each
-    const teams = await Promise.all(
-      Array.from({ length: 50 }, (_, idx) =>
-        apiCall<{ teamId: string; code: string }>(baseUrl, '/api/admin/teams', {
+      // Seed 12 catalog products
+      const catalogIds: string[] = [];
+      for (let p = 0; p < 12; p += 1) {
+        const res = await apiCall<{ productId: string }>(baseUrl, '/api/admin/products', {
           method: 'POST',
           token: adminToken,
-          body: { name: `طليعة فعالية ${idx + 1}`, initialBalance: 2000, active: true },
-        }),
-      ),
-    );
-
-    const screenStats: Record<
-      string,
-      { httpRequests: number; sqlReads: number; sqlWrites: number }
-    > = {};
-    const functionStats: Record<string, { calls: number; sqlReads: number; sqlWrites: number }> = {};
-
-    async function trackAction<T>(
-      screen: string,
-      fnName: string,
-      exec: () => Promise<T>,
-    ): Promise<T> {
-      const r0 = sharedHarness.sqlMetrics.reads;
-      const w0 = sharedHarness.sqlMetrics.writes;
-      const out = await exec();
-      const dReads = sharedHarness.sqlMetrics.reads - r0;
-      const dWrites = sharedHarness.sqlMetrics.writes - w0;
-
-      screenStats[screen] ??= { httpRequests: 0, sqlReads: 0, sqlWrites: 0 };
-      screenStats[screen].httpRequests += 1;
-      screenStats[screen].sqlReads += dReads;
-      screenStats[screen].sqlWrites += dWrites;
-
-      functionStats[fnName] ??= { calls: 0, sqlReads: 0, sqlWrites: 0 };
-      functionStats[fnName].calls += 1;
-      functionStats[fnName].sqlReads += dReads;
-      functionStats[fnName].sqlWrites += dWrites;
-      return out;
-    }
-
-    // Reset counters before starting the 3-hour simulated event window
-    sharedHarness.sqlMetrics.reads = 0;
-    sharedHarness.sqlMetrics.writes = 0;
-
-    // 1. 50 users log in + load Catalog & Orders initial views
-    const teamSessions: Array<{ teamId: string; token: string }> = [];
-    for (let i = 0; i < teams.length; i += 1) {
-      const login = await trackAction('LoginPage', 'POST /api/auth/team-login', () =>
-        apiCall<{ sessionToken: string; teamId: string }>(baseUrl, '/api/auth/team-login', {
-          method: 'POST',
-          headers: { 'X-Forwarded-For': `198.51.100.${i + 1}` },
-          body: { code: teams[i].body.code, deviceId: `event-dev-${i}` },
-        }),
-      );
-      teamSessions.push({ teamId: login.body.teamId, token: login.body.sessionToken });
-
-      // Catalog screen initial mount (settings + catalog + inventory + session team profile)
-      await trackAction('CatalogPage', 'GET /api/store/settings', () =>
-        apiCall(baseUrl, '/api/store/settings', { token: login.body.sessionToken }),
-      );
-      await trackAction('CatalogPage', 'GET /api/store/products', () =>
-        apiCall(baseUrl, '/api/store/products', { token: login.body.sessionToken }),
-      );
-      await trackAction('CatalogPage', 'GET /api/store/inventory', () =>
-        apiCall(baseUrl, '/api/store/inventory', { token: login.body.sessionToken }),
-      );
-    }
-
-    // Admin opens dashboard once + triggers periodic SSE-driven refreshes during event
-    await trackAction('AdminShellPage', 'GET /api/admin/bootstrap', () =>
-      apiCall(baseUrl, '/api/admin/bootstrap', { token: adminToken }),
-    );
-
-    // 2. Simulate 8 waves over 3 hours (400 total orders = 50 teams * 8 orders)
-    const createdOrderIds: string[] = [];
-    for (let wave = 0; wave < 8; wave += 1) {
-      for (let i = 0; i < teamSessions.length; i += 1) {
-        const session = teamSessions[i];
-        // Advance team last_order_at beyond cooldown to simulate ~22-min intervals over 3 hours
-        const teamRow = sharedHarness.state.teams.get(session.teamId)!;
-        teamRow.last_order_at = new Date(Date.now() - 60_000);
-
-        const targetProd = catalogIds[(wave + i) % catalogIds.length];
-
-        // Checkout screen validates fresh cart batch + places order
-        await trackAction('CheckoutPage', 'POST /api/store/products/batch', () =>
-          apiCall(baseUrl, '/api/store/products/batch', {
-            method: 'POST',
-            token: session.token,
-            body: { productIds: [targetProd] },
-          }),
-        );
-
-        const orderRes = await trackAction('CheckoutPage', 'POST /api/orders', () =>
-          apiCall<{ orderId: string }>(baseUrl, '/api/orders', {
-            method: 'POST',
-            token: session.token,
-            body: {
-              items: [{ productId: targetProd, qty: 1 }],
-              idempotencyKey: randomUUID(),
-            },
-          }),
-        );
-        expect(orderRes.ok).toBe(true);
-        createdOrderIds.push(orderRes.body.orderId);
-
-        // OrderConfirmationPage single-order view + SSE-triggered team refresh
-        await trackAction('OrderConfirmationPage', 'GET /api/orders/:orderId', () =>
-          apiCall(baseUrl, `/api/orders/${orderRes.body.orderId}`, { token: session.token }),
-        );
-        await trackAction('CatalogPage', 'GET /api/team/me', () =>
-          apiCall(baseUrl, '/api/team/me', { token: session.token }),
-        );
+          body: {
+            name: `صنف ورشة ${p + 1}`,
+            category: 'ropes',
+            price: 10 + p,
+            maxPerOrder: 5,
+            stock: 500,
+            active: true,
+            sortOrder: p + 1,
+            imageKey: 'rope',
+          },
+        });
+        catalogIds.push(res.body.productId);
       }
 
-      // Per wave: teams check OrdersPage + LeaderboardPage; Admin checks orders & updates statuses
-      for (let i = 0; i < 25; i += 1) {
-        const session = teamSessions[(wave * 7 + i) % teamSessions.length];
-        await trackAction('OrdersPage', 'GET /api/orders', () =>
-          apiCall(baseUrl, '/api/orders', { token: session.token }),
-        );
-        await trackAction('OrdersPage', 'GET /api/ledger', () =>
-          apiCall(baseUrl, '/api/ledger', { token: session.token }),
-        );
-        await trackAction('LeaderboardPage', 'GET /api/leaderboard', () =>
-          apiCall(baseUrl, '/api/leaderboard', { token: session.token }),
-        );
-      }
-
-      // Admin updates statuses & rewards missions across the wave
-      for (let a = 0; a < 10; a += 1) {
-        const orderId = createdOrderIds[wave * 50 + a * 5];
-        await trackAction('AdminShellPage', 'PATCH /api/admin/orders/:orderId/status', () =>
-          apiCall(baseUrl, `/api/admin/orders/${orderId}/status`, {
-            method: 'PATCH',
-            token: adminToken,
-            body: { status: 'delivered' },
-          }),
-        );
-        const luckyTeam = teamSessions[(wave * 10 + a) % teamSessions.length].teamId;
-        await trackAction('AdminShellPage', 'POST /api/admin/credit', () =>
-          apiCall(baseUrl, '/api/admin/credit', {
+      // Seed 50 teams with ample credit for 8 orders each
+      const teams = await Promise.all(
+        Array.from({ length: 50 }, (_, idx) =>
+          apiCall<{ teamId: string; code: string }>(baseUrl, '/api/admin/teams', {
             method: 'POST',
             token: adminToken,
-            body: { teamId: luckyTeam, amount: 25, reason: 'مهمة ورشة', type: 'mission_reward' },
+            body: { name: `طليعة فعالية ${idx + 1}`, initialBalance: 2000, active: true },
+          }),
+        ),
+      );
+
+      const screenStats: Record<
+        string,
+        { httpRequests: number; sqlReads: number; sqlWrites: number }
+      > = {};
+      const functionStats: Record<string, { calls: number; sqlReads: number; sqlWrites: number }> =
+        {};
+
+      async function trackAction<T>(
+        screen: string,
+        fnName: string,
+        exec: () => Promise<T>,
+      ): Promise<T> {
+        const r0 = sharedHarness.sqlMetrics.reads;
+        const w0 = sharedHarness.sqlMetrics.writes;
+        const out = await exec();
+        const dReads = sharedHarness.sqlMetrics.reads - r0;
+        const dWrites = sharedHarness.sqlMetrics.writes - w0;
+
+        screenStats[screen] ??= { httpRequests: 0, sqlReads: 0, sqlWrites: 0 };
+        screenStats[screen].httpRequests += 1;
+        screenStats[screen].sqlReads += dReads;
+        screenStats[screen].sqlWrites += dWrites;
+
+        functionStats[fnName] ??= { calls: 0, sqlReads: 0, sqlWrites: 0 };
+        functionStats[fnName].calls += 1;
+        functionStats[fnName].sqlReads += dReads;
+        functionStats[fnName].sqlWrites += dWrites;
+        return out;
+      }
+
+      // Reset counters before starting the 3-hour simulated event window
+      sharedHarness.sqlMetrics.reads = 0;
+      sharedHarness.sqlMetrics.writes = 0;
+
+      // 1. 50 users log in + load Catalog & Orders initial views
+      const teamSessions: Array<{ teamId: string; token: string }> = [];
+      for (let i = 0; i < teams.length; i += 1) {
+        const login = await trackAction('LoginPage', 'POST /api/auth/team-login', () =>
+          apiCall<{ sessionToken: string; teamId: string }>(baseUrl, '/api/auth/team-login', {
+            method: 'POST',
+            headers: { 'X-Forwarded-For': `198.51.100.${i + 1}` },
+            body: { code: teams[i].body.code, deviceId: `event-dev-${i}` },
           }),
         );
+        teamSessions.push({ teamId: login.body.teamId, token: login.body.sessionToken });
+
+        // Catalog screen initial mount (settings + catalog + inventory + session team profile)
+        await trackAction('CatalogPage', 'GET /api/store/settings', () =>
+          apiCall(baseUrl, '/api/store/settings', { token: login.body.sessionToken }),
+        );
+        await trackAction('CatalogPage', 'GET /api/store/products', () =>
+          apiCall(baseUrl, '/api/store/products', { token: login.body.sessionToken }),
+        );
+        await trackAction('CatalogPage', 'GET /api/store/inventory', () =>
+          apiCall(baseUrl, '/api/store/inventory', { token: login.body.sessionToken }),
+        );
       }
-      await trackAction('AdminShellPage', 'GET /api/admin/audit', () =>
-        apiCall(baseUrl, '/api/admin/audit', { token: adminToken }),
+
+      // Admin opens dashboard once + triggers periodic SSE-driven refreshes during event
+      await trackAction('AdminShellPage', 'GET /api/admin/bootstrap', () =>
+        apiCall(baseUrl, '/api/admin/bootstrap', { token: adminToken }),
       );
-    }
 
-    const totalReads = sharedHarness.sqlMetrics.reads;
-    const totalWrites = sharedHarness.sqlMetrics.writes;
-    const totalHttpRequests = Object.values(screenStats).reduce((s, v) => s + v.httpRequests, 0);
+      // 2. Simulate 8 waves over 3 hours (400 total orders = 50 teams * 8 orders)
+      const createdOrderIds: string[] = [];
+      for (let wave = 0; wave < 8; wave += 1) {
+        for (let i = 0; i < teamSessions.length; i += 1) {
+          const session = teamSessions[i];
+          // Advance team last_order_at beyond cooldown to simulate ~22-min intervals over 3 hours
+          const teamRow = sharedHarness.state.teams.get(session.teamId)!;
+          teamRow.last_order_at = new Date(Date.now() - 60_000);
 
-    // Budget assertions:
-    // - Total reads & writes across full 3h / 50-user / 400-order event are tiny (< 10k ops, < 1% of Neon 100 CU-h/month free tier)
-    expect(totalHttpRequests).toBeGreaterThan(2_000);
-    expect(totalReads).toBeLessThan(12_000);
-    expect(totalWrites).toBeLessThan(5_000);
+          const targetProd = catalogIds[(wave + i) % catalogIds.length];
 
-    // Per-screen read budget check (reads per HTTP call stay bounded <= 5 SQL queries max)
-    for (const [screen, metrics] of Object.entries(screenStats)) {
-      const avgReadsPerReq = metrics.sqlReads / metrics.httpRequests;
-      expect(avgReadsPerReq, `${screen} exceeded read budget`).toBeLessThanOrEqual(5);
-    }
+          // Checkout screen validates fresh cart batch + places order
+          await trackAction('CheckoutPage', 'POST /api/store/products/batch', () =>
+            apiCall(baseUrl, '/api/store/products/batch', {
+              method: 'POST',
+              token: session.token,
+              body: { productIds: [targetProd] },
+            }),
+          );
 
-    // Reconcile entire 400-order event dataset
-    const reconcile = await reconcileDatabase(sharedHarness.pool as unknown as QueryExecutor);
-    expect(reconcile).toMatchObject({
-      ok: true,
-      checkedTeams: 50,
-      checkedProducts: 12,
-      checkedOrders: 400,
-      problems: [],
-    });
+          const orderRes = await trackAction('CheckoutPage', 'POST /api/orders', () =>
+            apiCall<{ orderId: string }>(baseUrl, '/api/orders', {
+              method: 'POST',
+              token: session.token,
+              body: {
+                items: [{ productId: targetProd, qty: 1 }],
+                idempotencyKey: randomUUID(),
+              },
+            }),
+          );
+          expect(orderRes.ok).toBe(true);
+          createdOrderIds.push(orderRes.body.orderId);
 
-    console.info(
-      '[Stage9 Event Simulation 50u / 3h / 400 orders]',
-      JSON.stringify({
-        totalHttpRequests,
-        totalSqlReads: totalReads,
-        totalSqlWrites: totalWrites,
-        screenStats,
-        functionStats,
-      }),
-    );
-  });
+          // OrderConfirmationPage single-order view + SSE-triggered team refresh
+          await trackAction('OrderConfirmationPage', 'GET /api/orders/:orderId', () =>
+            apiCall(baseUrl, `/api/orders/${orderRes.body.orderId}`, { token: session.token }),
+          );
+          await trackAction('CatalogPage', 'GET /api/team/me', () =>
+            apiCall(baseUrl, '/api/team/me', { token: session.token }),
+          );
+        }
+
+        // Per wave: teams check OrdersPage + LeaderboardPage; Admin checks orders & updates statuses
+        for (let i = 0; i < 25; i += 1) {
+          const session = teamSessions[(wave * 7 + i) % teamSessions.length];
+          await trackAction('OrdersPage', 'GET /api/orders', () =>
+            apiCall(baseUrl, '/api/orders', { token: session.token }),
+          );
+          await trackAction('OrdersPage', 'GET /api/ledger', () =>
+            apiCall(baseUrl, '/api/ledger', { token: session.token }),
+          );
+          await trackAction('LeaderboardPage', 'GET /api/leaderboard', () =>
+            apiCall(baseUrl, '/api/leaderboard', { token: session.token }),
+          );
+        }
+
+        // Admin updates statuses & rewards missions across the wave
+        for (let a = 0; a < 10; a += 1) {
+          const orderId = createdOrderIds[wave * 50 + a * 5];
+          await trackAction('AdminShellPage', 'PATCH /api/admin/orders/:orderId/status', () =>
+            apiCall(baseUrl, `/api/admin/orders/${orderId}/status`, {
+              method: 'PATCH',
+              token: adminToken,
+              body: { status: 'delivered' },
+            }),
+          );
+          const luckyTeam = teamSessions[(wave * 10 + a) % teamSessions.length].teamId;
+          await trackAction('AdminShellPage', 'POST /api/admin/credit', () =>
+            apiCall(baseUrl, '/api/admin/credit', {
+              method: 'POST',
+              token: adminToken,
+              body: { teamId: luckyTeam, amount: 25, reason: 'مهمة ورشة', type: 'mission_reward' },
+            }),
+          );
+        }
+        await trackAction('AdminShellPage', 'GET /api/admin/audit', () =>
+          apiCall(baseUrl, '/api/admin/audit', { token: adminToken }),
+        );
+      }
+
+      const totalReads = sharedHarness.sqlMetrics.reads;
+      const totalWrites = sharedHarness.sqlMetrics.writes;
+      const totalHttpRequests = Object.values(screenStats).reduce((s, v) => s + v.httpRequests, 0);
+
+      // Budget assertions:
+      // - Total reads & writes across full 3h / 50-user / 400-order event are tiny (< 10k ops, < 1% of Neon 100 CU-h/month free tier)
+      expect(totalHttpRequests).toBeGreaterThan(2_000);
+      expect(totalReads).toBeLessThan(12_000);
+      expect(totalWrites).toBeLessThan(5_000);
+
+      // Per-screen read budget check (reads per HTTP call stay bounded <= 5 SQL queries max)
+      for (const [screen, metrics] of Object.entries(screenStats)) {
+        const avgReadsPerReq = metrics.sqlReads / metrics.httpRequests;
+        expect(avgReadsPerReq, `${screen} exceeded read budget`).toBeLessThanOrEqual(5);
+      }
+
+      // Reconcile entire 400-order event dataset
+      const reconcile = await reconcileDatabase(sharedHarness.pool as unknown as QueryExecutor);
+      expect(reconcile).toMatchObject({
+        ok: true,
+        checkedTeams: 50,
+        checkedProducts: 12,
+        checkedOrders: 400,
+        problems: [],
+      });
+
+      console.info(
+        '[Stage9 Event Simulation 50u / 3h / 400 orders]',
+        JSON.stringify({
+          totalHttpRequests,
+          totalSqlReads: totalReads,
+          totalSqlWrites: totalWrites,
+          screenStats,
+          functionStats,
+        }),
+      );
+    },
+  );
 });

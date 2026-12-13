@@ -742,10 +742,6 @@ const stage10Harness = vi.hoisted(() => {
 });
 
 vi.mock('../server/db.ts', () => ({
-  NEON_TARGET: {
-    projectId: 'dawn-tree-79096730',
-    orgId: 'org-frosty-queen-96544898',
-  },
   isDatabaseConfigured: () => true,
   ensureSchemaAndSeed: async () => stage10Harness.testPool,
   getPool: () => stage10Harness.testPool,
@@ -1158,7 +1154,8 @@ describe('Stage 10 — Rehearsal, Reset, Paper Backup Export, & Safe Pre-Opening
       encoding: 'utf8',
     });
     expect(res.status).not.toBe(0);
-    expect(res.stderr).toContain('--confirm-reset');
+    const stderr = res.stderr ?? '';
+    expect(stderr).toContain('--confirm-reset');
   });
 
   it('enforces explicit SESSION_SECRET in production outside Vitest', () => {

@@ -138,6 +138,9 @@ export async function handleAdminBootstrap(
   rawData: unknown,
   db: Pool,
 ): Promise<{ sessionToken: string; email: string }> {
+  if (process.env.NODE_ENV === 'production') {
+    throw new AppError('failed-precondition', 'التسجيل الذاتي (bootstrap) معطل في بيئة الإنتاج.');
+  }
   if (process.env.ADMIN_PASSWORD?.trim()) {
     throw new AppError(
       'failed-precondition',
