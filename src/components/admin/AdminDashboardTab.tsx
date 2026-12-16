@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import {
   adminSetStoreOpen,
   fetchAdminFullExport,
-  formatAdminCallableError,
+  formatAdminError,
   type SetStoreOpenPayload,
 } from '../../features/admin/adminClient';
 import {
@@ -83,7 +83,7 @@ export function AdminDashboardTab({
         'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر تحديث حالة فتح الورشة.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر تحديث حالة فتح الورشة.'), 'error');
     } finally {
       setTogglePending(false);
     }
@@ -119,7 +119,7 @@ export function AdminDashboardTab({
       });
       onNotify('تم حفظ إعدادات الفعالية والورشة.', 'success');
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر حفظ الإعدادات.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر حفظ الإعدادات.'), 'error');
     } finally {
       setSavingSettings(false);
     }
@@ -155,7 +155,7 @@ export function AdminDashboardTab({
         'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر تصدير النسخة الاحتياطية الآن.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر تصدير النسخة الاحتياطية الآن.'), 'error');
     } finally {
       setExportKindPending(null);
     }

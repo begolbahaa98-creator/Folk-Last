@@ -234,7 +234,10 @@ function createInMemoryHarness(): {
             rowCount: 1,
           };
         }
-        if (sql.startsWith('INSERT INTO settings') && sql.includes('store_open = EXCLUDED.store_open')) {
+        if (
+          sql.startsWith('INSERT INTO settings') &&
+          sql.includes('store_open = EXCLUDED.store_open')
+        ) {
           const id = values[0] as string;
           const record: SettingsRecord = {
             id,
@@ -254,7 +257,9 @@ function createInMemoryHarness(): {
         }
 
         // TEAMS & TEAM SECURITY
-        if (sql.startsWith('SELECT t.id, t.name, t.active FROM team_security s INNER JOIN teams t')) {
+        if (
+          sql.startsWith('SELECT t.id, t.name, t.active FROM team_security s INNER JOIN teams t')
+        ) {
           const codeHash = values[0] as string;
           for (const sec of target.teamSecurity.values()) {
             if (sec.code_hash === codeHash) {
@@ -304,7 +309,9 @@ function createInMemoryHarness(): {
             ? { rows: [{ name: row.name } as unknown as T], rowCount: 1 }
             : { rows: [], rowCount: 0 };
         }
-        if (sql === 'UPDATE teams SET active = $1, updated_at = NOW() WHERE id = $2 RETURNING name') {
+        if (
+          sql === 'UPDATE teams SET active = $1, updated_at = NOW() WHERE id = $2 RETURNING name'
+        ) {
           const row = target.teams.get(values[1] as string);
           if (!row) return { rows: [], rowCount: 0 };
           row.active = Boolean(values[0]);
@@ -354,7 +361,11 @@ function createInMemoryHarness(): {
           row.updated_at = new Date();
           return { rows: [], rowCount: 1 };
         }
-        if (sql.startsWith('UPDATE teams SET balance = $1, purchases_completed = $2, updated_at = NOW() WHERE id = $3')) {
+        if (
+          sql.startsWith(
+            'UPDATE teams SET balance = $1, purchases_completed = $2, updated_at = NOW() WHERE id = $3',
+          )
+        ) {
           const row = target.teams.get(values[2] as string);
           if (!row) return { rows: [], rowCount: 0 };
           row.balance = Number(values[0]);
@@ -373,7 +384,11 @@ function createInMemoryHarness(): {
           const row = target.teams.get(values[0] as string);
           return row ? { rows: [row as unknown as T], rowCount: 1 } : { rows: [], rowCount: 0 };
         }
-        if (sql.startsWith('UPDATE teams SET balance = $1, purchases_completed = $2, last_order_at = $3')) {
+        if (
+          sql.startsWith(
+            'UPDATE teams SET balance = $1, purchases_completed = $2, last_order_at = $3',
+          )
+        ) {
           const row = target.teams.get(values[3] as string);
           if (!row) return { rows: [], rowCount: 0 };
           row.balance = Number(values[0]);
@@ -405,14 +420,20 @@ function createInMemoryHarness(): {
           target.products.set(id, record);
           return { rows: [], rowCount: 1 };
         }
-        if (sql === 'UPDATE products SET active = $1, updated_at = NOW() WHERE id = $2 RETURNING name') {
+        if (
+          sql === 'UPDATE products SET active = $1, updated_at = NOW() WHERE id = $2 RETURNING name'
+        ) {
           const row = target.products.get(values[1] as string);
           if (!row) return { rows: [], rowCount: 0 };
           row.active = Boolean(values[0]);
           row.updated_at = new Date();
           return { rows: [{ name: row.name } as unknown as T], rowCount: 1 };
         }
-        if (sql.startsWith('SELECT id, name, price, max_per_order, active FROM products WHERE id = ANY')) {
+        if (
+          sql.startsWith(
+            'SELECT id, name, price, max_per_order, active FROM products WHERE id = ANY',
+          )
+        ) {
           const ids = new Set(values[0] as string[]);
           const rows = Array.from(target.products.values()).filter((p) => ids.has(p.id));
           return { rows: rows as unknown as T[], rowCount: rows.length };
@@ -457,7 +478,10 @@ function createInMemoryHarness(): {
           inv.updated_at = values[1] as Date;
           return { rows: [], rowCount: 1 };
         }
-        if (sql === 'UPDATE inventory SET stock = stock + $1, updated_at = NOW() WHERE product_id = $2') {
+        if (
+          sql ===
+          'UPDATE inventory SET stock = stock + $1, updated_at = NOW() WHERE product_id = $2'
+        ) {
           const inv = target.inventory.get(values[1] as string);
           if (!inv) return { rows: [], rowCount: 0 };
           inv.stock += Number(values[0]);
@@ -466,14 +490,21 @@ function createInMemoryHarness(): {
         }
 
         // ORDERS
-        if (sql === 'SELECT id, order_number, items, total, status, created_at FROM orders WHERE id = $1 LIMIT 1') {
+        if (
+          sql ===
+          'SELECT id, order_number, items, total, status, created_at FROM orders WHERE id = $1 LIMIT 1'
+        ) {
           const row = target.orders.get(values[0] as string);
           return row ? { rows: [row as unknown as T], rowCount: 1 } : { rows: [], rowCount: 0 };
         }
         if (sql === 'SELECT 1 FROM orders WHERE order_number = $1 LIMIT 1') {
           const candidate = values[0] as string;
-          const exists = Array.from(target.orders.values()).some((o) => o.order_number === candidate);
-          return exists ? { rows: [{ '?column?': 1 } as unknown as T], rowCount: 1 } : { rows: [], rowCount: 0 };
+          const exists = Array.from(target.orders.values()).some(
+            (o) => o.order_number === candidate,
+          );
+          return exists
+            ? { rows: [{ '?column?': 1 } as unknown as T], rowCount: 1 }
+            : { rows: [], rowCount: 0 };
         }
         if (sql.startsWith('INSERT INTO orders')) {
           const now = values[7] as Date;
@@ -501,7 +532,10 @@ function createInMemoryHarness(): {
               }
             : { rows: [], rowCount: 0 };
         }
-        if (sql === 'SELECT status, team_id, order_number, total, items FROM orders WHERE id = $1 FOR UPDATE') {
+        if (
+          sql ===
+          'SELECT status, team_id, order_number, total, items FROM orders WHERE id = $1 FOR UPDATE'
+        ) {
           const row = target.orders.get(values[0] as string);
           return row
             ? {
@@ -808,11 +842,10 @@ describe('Neon Postgres backend handlers, session security & atomic transactions
       db,
       runTransaction,
     });
-    const regenerated = await handleRegenerateTeamCode(
-      { teamId: created.teamId },
-      ADMIN_ACTOR,
-      { db, runTransaction },
-    );
+    const regenerated = await handleRegenerateTeamCode({ teamId: created.teamId }, ADMIN_ACTOR, {
+      db,
+      runTransaction,
+    });
 
     let dbTouchesDuringLockout = 0;
     const spiedLockoutDb: QueryExecutor = {
@@ -1157,10 +1190,14 @@ describe('Neon Postgres backend handlers, session security & atomic transactions
   it('handles order statuses, single cancelOrder refund+restock, bulk import, and strict ledger == balance reconciliation', async () => {
     const { db, runTransaction, state } = harness;
 
-    const team = await handleCreateTeam({ name: 'طليعة الشراع', initialBalance: 150 }, ADMIN_ACTOR, {
-      db,
-      runTransaction,
-    });
+    const team = await handleCreateTeam(
+      { name: 'طليعة الشراع', initialBalance: 150 },
+      ADMIN_ACTOR,
+      {
+        db,
+        runTransaction,
+      },
+    );
 
     await handleUpdateTeamName({ teamId: team.teamId, name: 'طليعة الشراع المعدل' }, ADMIN_ACTOR, {
       db,
@@ -1363,10 +1400,14 @@ describe('Neon Postgres backend handlers, session security & atomic transactions
 
     expect(isMutationCsrfSafe(makeReq({ 'x-requested-with': 'XMLHttpRequest' }))).toBe(true);
     expect(
-      isMutationCsrfSafe(makeReq({ origin: 'https://rally.example.com', host: 'rally.example.com' })),
+      isMutationCsrfSafe(
+        makeReq({ origin: 'https://rally.example.com', host: 'rally.example.com' }),
+      ),
     ).toBe(true);
     expect(
-      isMutationCsrfSafe(makeReq({ origin: 'https://evil.example.com', host: 'rally.example.com' })),
+      isMutationCsrfSafe(
+        makeReq({ origin: 'https://evil.example.com', host: 'rally.example.com' }),
+      ),
     ).toBe(false);
     expect(isMutationCsrfSafe(makeReq({}))).toBe(false);
   });

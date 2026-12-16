@@ -225,7 +225,7 @@ describe('Stage 6: Checkout idempotency, retry resilience, QR generation & URL g
     expect(sanitizeImageUrl('https://cdn.example.com/rope.png')).toBe(
       'https://cdn.example.com/rope.png',
     );
-    expect(sanitizeImageUrl('/assets/aistudio/logo.png')).toBe('/assets/aistudio/logo.png');
+    expect(sanitizeImageUrl('/assets/logo.png')).toBe('/assets/logo.png');
 
     const badProd = UpsertProductSchema.safeParse({
       name: 'حبل',

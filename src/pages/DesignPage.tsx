@@ -1,7 +1,7 @@
 /**
  * Read budget:
- * - First load: 0 Firestore reads (static visual design guide page).
- * - Per interaction: 0 Firestore reads.
+ * - First load: 0 database reads (static visual design guide page).
+ * - Per interaction: 0 database reads.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

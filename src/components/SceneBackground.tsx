@@ -1,6 +1,6 @@
 import { motion, useReducedMotion } from 'framer-motion';
 import { cn } from '../lib/cn';
-import { useTheme } from '../lib/theme';
+import { canUseThemeViewTransition, useTheme } from '../lib/theme';
 
 interface SceneBackgroundProps {
   className?: string;
@@ -181,9 +181,11 @@ export function SceneBackground({
   const prefersReducedMotion = useReducedMotion();
   const { isNight } = useTheme();
 
-  const skyTransition = prefersReducedMotion
-    ? { duration: 0 }
-    : { duration: 0.48, ease: [0.22, 1, 0.36, 1] as const };
+  // When the View Transition cross-fade is available it does the fading, so swap instantly.
+  const skyTransition =
+    prefersReducedMotion || canUseThemeViewTransition()
+      ? { duration: 0 }
+      : { duration: 0.48, ease: [0.22, 1, 0.36, 1] as const };
 
   return (
     <div

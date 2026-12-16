@@ -10,7 +10,7 @@ import {
 import {
   ApiClientError,
   apiRequest,
-  extractCallableError,
+  extractApiError,
   getOrCreateAnonymousDeviceId,
   setInMemorySessionToken,
   subscribeServerEvents,
@@ -38,8 +38,6 @@ interface LoginWithTeamCodeResponse {
 
 interface SessionDiscoveryResponse {
   databaseConfigured: boolean;
-  neonProjectId: string;
-  neonOrgId: string;
   status: 'anonymous' | 'team' | 'admin';
   teamId: string | null;
   team: TeamDoc | null;
@@ -58,8 +56,6 @@ interface TeamSessionContextValue {
   status: SessionStatus;
   adminEmail: string | null;
   databaseConfigured: boolean;
-  neonProjectId: string;
-  neonOrgId: string;
   teamId: string | null;
   team: TeamDoc | null;
   isOffline: boolean;
@@ -78,8 +74,6 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<SessionStatus>('loading');
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
   const [databaseConfigured, setDatabaseConfigured] = useState<boolean>(true);
-  const [neonProjectId, setNeonProjectId] = useState<string>('dawn-tree-79096730');
-  const [neonOrgId, setNeonOrgId] = useState<string>('org-frosty-queen-96544898');
   const [teamId, setTeamId] = useState<string | null>(null);
   const [team, setTeam] = useState<TeamDoc | null>(null);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
@@ -106,8 +100,6 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
       .then((data) => {
         if (!mounted) return;
         setDatabaseConfigured(data.databaseConfigured !== false);
-        if (data.neonProjectId) setNeonProjectId(data.neonProjectId);
-        if (data.neonOrgId) setNeonOrgId(data.neonOrgId);
 
         if (data.notice) {
           setSessionNotice(data.notice);
@@ -160,9 +152,7 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
         setTeamId(null);
         setTeam(null);
         setStatus('anonymous');
-        setSessionNotice(
-          error.message || 'انتهت صلاحية جلسة الفريق. يرجى إعادة تسجيل الدخول.',
-        );
+        setSessionNotice(error.message || 'انتهت صلاحية جلسة الفريق. يرجى إعادة تسجيل الدخول.');
       }
     }
   }, []);
@@ -243,7 +233,7 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
         teamName: response.teamName,
       };
     } catch (error) {
-      const parsed = extractCallableError(error);
+      const parsed = extractApiError(error);
       const rawErrStr =
         error instanceof Error ? `${error.name} ${error.message}`.toLowerCase() : '';
 
@@ -325,7 +315,7 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
           email: res.email ?? email,
         };
       } catch (error) {
-        const parsed = extractCallableError(error);
+        const parsed = extractApiError(error);
         if (parsed.code === 'resource-exhausted') {
           return {
             ok: false,
@@ -376,7 +366,7 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
           email: res.email ?? email,
         };
       } catch (error) {
-        const parsed = extractCallableError(error);
+        const parsed = extractApiError(error);
         return {
           ok: false,
           message: parsed.message || 'تعذر إنشاء حساب المشرف الأول.',
@@ -406,8 +396,6 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
       status,
       adminEmail,
       databaseConfigured,
-      neonProjectId,
-      neonOrgId,
       teamId,
       team,
       isOffline,
@@ -423,8 +411,6 @@ export function TeamSessionProvider({ children }: { children: ReactNode }) {
       status,
       adminEmail,
       databaseConfigured,
-      neonProjectId,
-      neonOrgId,
       teamId,
       team,
       isOffline,

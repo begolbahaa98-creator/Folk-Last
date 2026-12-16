@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { randomUUID } from 'node:crypto';
-import { closePool, ensureSchemaAndSeed, NEON_TARGET } from '../server/db.ts';
+import { closePool, ensureSchemaAndSeed } from '../server/db.ts';
 import { hashTeamCode, normalizeTeamCode } from '../server/lib/codes.ts';
 
 const SAMPLE_TEAM_CODE = 'AL-RALLY-DEV-2026';
@@ -38,9 +38,7 @@ async function seedNeon() {
     }
   }
 
-  console.log(
-    `Neon schema & catalog seed ready (target project ${NEON_TARGET.projectId} / org ${NEON_TARGET.orgId}).`,
-  );
+  console.log('Database schema & catalog seed ready.');
 }
 
 seedNeon()

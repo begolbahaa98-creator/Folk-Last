@@ -50,22 +50,23 @@
   contain: layout paint size;
 }
 
-/* Synchronized Day/Night color transition across cards, inputs, labels, and SVG scene */
-html.theme-transitioning,
-html.theme-transitioning * {
-  transition-property: color, background-color, border-color, fill, stroke, box-shadow !important;
-  transition-duration: 480ms !important;
-  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
+/* Day/Night switch: one GPU cross-fade of two page snapshots (View Transitions API).
+   No per-element color transitions, so it stays smooth on phones. */
+/* Pause the endless wave/cloud/star loops for the ~0.3s of the switch to keep frames light. */
+html[data-theme-switching] .scene-fixed-stage * {
+  animation-play-state: paused !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 320ms;
+  animation-timing-function: ease-in-out;
 }
 
 /* Subtle wood plank & adaptive parchment/midnight-deck surface utilities */
 .surface-cream-card {
   background-color: var(--surface-card);
-  background-image: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(0, 0, 0, 0.03) 100%
-  );
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(0, 0, 0, 0.03) 100%);
   border: 1px solid var(--border-wood-hairline);
   box-shadow: var(--shadow-card);
 }

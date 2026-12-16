@@ -33,7 +33,7 @@
 
   /* Adaptive Semantic Surfaces & Typography (Day) */
   --surface-page: #edeff5;
-  --surface-header: rgba(237, 239, 245, 0.82);
+  --surface-header: rgba(237, 239, 245, 0.96);
   --surface-card: rgba(243, 231, 208, 0.94);
   --surface-card-gradient-top: rgba(255, 255, 255, 0.36);
   --surface-card-gradient-bottom: rgba(230, 213, 182, 0.14);
@@ -144,7 +144,7 @@
 
   /* Adaptive Semantic Surfaces & Typography (Night) */
   --surface-page: #0c1d2e;
-  --surface-header: rgba(10, 21, 33, 0.84);
+  --surface-header: rgba(10, 21, 33, 0.96);
   --surface-card: rgba(18, 33, 47, 0.92);
   --surface-card-gradient-top: rgba(185, 196, 230, 0.06);
   --surface-card-gradient-bottom: rgba(8, 16, 26, 0.24);

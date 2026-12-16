@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import type { Pool } from 'pg';
 import { SETTINGS_ROW_ID } from '../server/constants.ts';
-import { closePool, ensureSchemaAndSeed, NEON_TARGET, type QueryExecutor } from '../server/db.ts';
+import { closePool, ensureSchemaAndSeed, type QueryExecutor } from '../server/db.ts';
 import type { TransactionRunner } from '../server/handlers/orders.ts';
 import { invalidateSettingsCache } from '../server/lib/settingsCache.ts';
 import {
@@ -168,7 +168,7 @@ export async function resetProductionDatabase(
         'cli-script',
         'system@al-rally.local',
         'database',
-        NEON_TARGET.projectId,
+        'production',
         JSON.stringify({
           clearedTeams: teamsDel.rowCount ?? 0,
           clearedOrders: ordersDel.rowCount ?? 0,

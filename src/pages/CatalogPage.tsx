@@ -1,7 +1,7 @@
 /**
  * Read budget:
- * - First load: 0 additional Firestore reads (consumes cached catalog & coarse inventory from StoreContext).
- * - Search, category filter, and sorting: 0 Firestore reads (pure client-side computation).
+ * - First load: 0 additional database reads (consumes cached catalog & coarse inventory from StoreContext).
+ * - Search, category filter, and sorting: 0 database reads (pure client-side computation).
  * - Manual stock refresh button: 1 bounded `inventory` read with enforced 30-second cooldown.
  */
 

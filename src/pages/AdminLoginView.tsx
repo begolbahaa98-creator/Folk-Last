@@ -14,13 +14,7 @@ interface AdminStatusResponse {
 }
 
 export function AdminLoginView() {
-  const {
-    databaseConfigured,
-    neonProjectId,
-    isOffline,
-    loginAsAdmin,
-    bootstrapAdmin,
-  } = useTeamSession();
+  const { databaseConfigured, isOffline, loginAsAdmin, bootstrapAdmin } = useTeamSession();
 
   const [statusLoading, setStatusLoading] = useState(true);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
@@ -114,11 +108,7 @@ export function AdminLoginView() {
               role="status"
               className="rounded-[var(--radius-md)] border border-[rgba(201,154,62,0.45)] bg-[var(--color-warning-bg)] px-3.5 py-2.5 text-center text-xs leading-relaxed font-medium text-[var(--color-warning)]"
             >
-              أضف رابط قاعدة بيانات Neon (<span dir="ltr" className="font-mono font-bold">DATABASE_URL</span>) لمشروع{' '}
-              <span dir="ltr" className="font-mono font-bold">
-                {neonProjectId}
-              </span>{' '}
-              في قائمة Secrets أولاً لتفعيل بوابة المشرفين.
+              قاعدة البيانات غير مربوطة. اضبط DATABASE_URL على الخادم أولاً لتفعيل بوابة المشرفين.
             </div>
           )}
 

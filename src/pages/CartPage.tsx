@@ -1,7 +1,7 @@
 /**
  * Read budget:
- * - First load: 2 * K Firestore point reads (fresh product + inventory check for each of the K distinct items in cart).
- * - Per quantity change / item removal: 0 Firestore reads.
+ * - First load: 2 * K database reads (fresh product + inventory check for each of the K distinct items in cart).
+ * - Per quantity change / item removal: 0 database reads.
  */
 
 import { useEffect } from 'react';

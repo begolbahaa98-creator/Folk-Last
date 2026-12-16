@@ -3,7 +3,7 @@ import {
   adminBulkImportProducts,
   adminSetProductActive,
   adminUpsertProduct,
-  formatAdminCallableError,
+  formatAdminError,
   PRODUCT_IMAGE_KEY_OPTIONS,
 } from '../../features/admin/adminClient';
 import {
@@ -171,7 +171,7 @@ export function AdminProductsTab({
         'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر حفظ المستلزم.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر حفظ المستلزم.'), 'error');
     } finally {
       setSavingProduct(false);
     }
@@ -187,7 +187,7 @@ export function AdminProductsTab({
         'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر تغيير حالة ظهور الصنف.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر تغيير حالة ظهور الصنف.'), 'error');
     } finally {
       setTogglingId(null);
     }
@@ -233,7 +233,7 @@ export function AdminProductsTab({
       setCsvText('');
       onNotify(`تم استيراد ${res.importedCount} مستلزم بنجاح إلى الكتالوج.`, 'success');
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'فشل استيراد ملف CSV.'), 'error');
+      onNotify(formatAdminError(err, 'فشل استيراد ملف CSV.'), 'error');
     } finally {
       setImportingCsv(false);
     }

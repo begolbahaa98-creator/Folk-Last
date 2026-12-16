@@ -305,10 +305,19 @@ async function runLiveStressTest() {
     const uniqueOrderIds = new Set(idemSuccess.map((r) => r.body.orderId));
     const uniqueBalances = new Set(idemSuccess.map((r) => r.body.newBalance));
 
-    assertCondition(idemSuccess.length === 20, `Expected 20/20 HTTP 200, got ${idemSuccess.length}`);
-    assertCondition(freshCount === 1 && replayedCount === 19, `Expected 1 fresh + 19 replayed, got ${freshCount}/${replayedCount}`);
+    assertCondition(
+      idemSuccess.length === 20,
+      `Expected 20/20 HTTP 200, got ${idemSuccess.length}`,
+    );
+    assertCondition(
+      freshCount === 1 && replayedCount === 19,
+      `Expected 1 fresh + 19 replayed, got ${freshCount}/${replayedCount}`,
+    );
     assertCondition(uniqueOrderIds.size === 1, 'Expected single orderId across 20 identical calls');
-    assertCondition(uniqueBalances.size === 1 && uniqueBalances.has(90), 'Expected single charge (balance 90)');
+    assertCondition(
+      uniqueBalances.size === 1 && uniqueBalances.has(90),
+      'Expected single charge (balance 90)',
+    );
 
     report.idempotent20SameKey = {
       http200: idemSuccess.length,
@@ -363,7 +372,10 @@ async function runLiveStressTest() {
         }),
       ),
     );
-    assertCondition(scarceLogins.every((r) => r.ok), 'Scarce team logins failed');
+    assertCondition(
+      scarceLogins.every((r) => r.ok),
+      'Scarce team logins failed',
+    );
 
     const scarcePurchases = await Promise.all(
       scarceLogins.map((l) =>
@@ -381,7 +393,10 @@ async function runLiveStressTest() {
     ).length;
 
     assertCondition(scarceWins === 3, `Expected exactly 3 wins on stock=3, got ${scarceWins}`);
-    assertCondition(scarceOutOfStock === 7, `Expected 7 out_of_stock rejections, got ${scarceOutOfStock}`);
+    assertCondition(
+      scarceOutOfStock === 7,
+      `Expected 7 out_of_stock rejections, got ${scarceOutOfStock}`,
+    );
 
     report.scarceStock10v3 = {
       wins: scarceWins,
@@ -420,8 +435,14 @@ async function runLiveStressTest() {
       method: 'GET',
       token: disableLogin.body.sessionToken,
     });
-    assertCondition(postDisableOrder.status === 403, `Expected 403 post-disable order, got ${postDisableOrder.status}`);
-    assertCondition(postDisableCatalog.status === 403, `Expected 403 post-disable catalog, got ${postDisableCatalog.status}`);
+    assertCondition(
+      postDisableOrder.status === 403,
+      `Expected 403 post-disable order, got ${postDisableOrder.status}`,
+    );
+    assertCondition(
+      postDisableCatalog.status === 403,
+      `Expected 403 post-disable catalog, got ${postDisableCatalog.status}`,
+    );
 
     report.disableMidPurchase = {
       midRaceOrderStatus: midOrderRes.status,
@@ -441,7 +462,10 @@ async function runLiveStressTest() {
       httpJson(baseUrl, '/api/orders', {
         method: 'POST',
         token: attackerToken,
-        body: { items: [{ productId: bulkProductId, qty: 1, price: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: bulkProductId, qty: 1, price: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       httpJson(baseUrl, '/api/orders', {
         method: 'POST',
@@ -461,12 +485,19 @@ async function runLiveStressTest() {
       httpJson(baseUrl, '/api/orders', {
         method: 'POST',
         token: attackerToken,
-        body: { items: [{ productId: 'prod_does_not_exist_999', qty: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          items: [{ productId: 'prod_does_not_exist_999', qty: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       httpJson(baseUrl, '/api/orders', {
         method: 'POST',
         token: attackerToken,
-        body: { teamId: victimTeamId, items: [{ productId: bulkProductId, qty: 1 }], idempotencyKey: randomUUID() },
+        body: {
+          teamId: victimTeamId,
+          items: [{ productId: bulkProductId, qty: 1 }],
+          idempotencyKey: randomUUID(),
+        },
       }),
       httpJson(baseUrl, '/api/orders', {
         method: 'POST',
@@ -519,10 +550,15 @@ async function runLiveStressTest() {
     }
 
     assertCondition(
-      bruteStatuses.slice(0, 4).every((s) => s === 403) && bruteStatuses[4] === 429 && bruteStatuses[5] === 429,
+      bruteStatuses.slice(0, 4).every((s) => s === 403) &&
+        bruteStatuses[4] === 429 &&
+        bruteStatuses[5] === 429,
       `Expected [403,403,403,403,429,429] for brute-force lockout, got ${JSON.stringify(bruteStatuses)}`,
     );
-    assertCondition(bruteMessages.size === 1, 'Expected constant error message during failed logins');
+    assertCondition(
+      bruteMessages.size === 1,
+      'Expected constant error message during failed logins',
+    );
 
     report.bruteForceLockout = {
       statuses: bruteStatuses,
@@ -541,12 +577,16 @@ async function runLiveStressTest() {
     if (createdTeamIds.length > 0) {
       await pool.query('DELETE FROM orders WHERE team_id = ANY($1::text[])', [createdTeamIds]);
       await pool.query('DELETE FROM ledger WHERE team_id = ANY($1::text[])', [createdTeamIds]);
-      await pool.query('DELETE FROM team_security WHERE team_id = ANY($1::text[])', [createdTeamIds]);
+      await pool.query('DELETE FROM team_security WHERE team_id = ANY($1::text[])', [
+        createdTeamIds,
+      ]);
       await pool.query('DELETE FROM teams WHERE id = ANY($1::text[])', [createdTeamIds]);
     }
 
     if (createdProductIds.length > 0) {
-      await pool.query('DELETE FROM inventory WHERE product_id = ANY($1::text[])', [createdProductIds]);
+      await pool.query('DELETE FROM inventory WHERE product_id = ANY($1::text[])', [
+        createdProductIds,
+      ]);
       await pool.query('DELETE FROM products WHERE id = ANY($1::text[])', [createdProductIds]);
     }
 

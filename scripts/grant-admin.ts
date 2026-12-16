@@ -47,12 +47,16 @@ async function main() {
     const res = await pool.query('DELETE FROM admins WHERE LOWER(email) = LOWER($1)', [
       normalizedEmail,
     ]);
-    console.log(`Removed admin access for ${normalizedEmail} (rows deleted: ${res.rowCount ?? 0}).`);
+    console.log(
+      `Removed admin access for ${normalizedEmail} (rows deleted: ${res.rowCount ?? 0}).`,
+    );
     return;
   }
 
   if (!password || password.length < 8) {
-    console.error('A password of at least 8 characters is required (--password=... or ADMIN_PASSWORD).');
+    console.error(
+      'A password of at least 8 characters is required (--password=... or ADMIN_PASSWORD).',
+    );
     process.exit(1);
   }
 

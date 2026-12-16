@@ -20,7 +20,7 @@ import {
 /**
  * Local cart storage + server re-validation:
  * - Stored in localStorage per teamId solely for UI convenience across reloads.
- * - Server Cloud Function `placeOrder` remains the sole source of truth for prices, stock, and totals.
+ * - Server endpoint `placeOrder` remains the sole source of truth for prices, stock, and totals.
  * - Re-validates fresh prices, active flags, and exact stock whenever drawer opens or /cart mounts.
  */
 

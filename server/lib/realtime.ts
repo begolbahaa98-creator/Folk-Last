@@ -42,10 +42,7 @@ export function registerSseClient(params: {
   };
 }
 
-export function broadcastRealtimeEvent(
-  topic: RealtimeTopic,
-  targetTeamId?: string,
-): void {
+export function broadcastRealtimeEvent(topic: RealtimeTopic, targetTeamId?: string): void {
   const payload = `event: ${topic}\ndata: ${JSON.stringify({ topic, teamId: targetTeamId ?? null, ts: Date.now() })}\n\n`;
 
   for (const [id, client] of clients.entries()) {
@@ -80,4 +77,3 @@ export function disconnectTeamSseClients(teamId: string): void {
 export function getSseClientCount(): number {
   return clients.size;
 }
-

@@ -1,7 +1,7 @@
 /**
  * Read budget:
- * - First load: 2 * K Firestore point reads (fresh price + stock re-validation for the K distinct cart items).
- * - On Confirm click: 0 client Firestore reads; 1 `placeOrder` Cloud Function transaction (at most 3 retries on network failure with identical idempotencyKey).
+ * - First load: 2 * K database reads (fresh price + stock re-validation for the K distinct cart items).
+ * - On Confirm click: 0 client database reads; 1 `placeOrder` server transaction (at most 3 retries on network failure with identical idempotencyKey).
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';

@@ -7,7 +7,7 @@ import {
   adminSetTeamActive,
   adminUpdateTeamName,
   fetchAdminTeamLedger,
-  formatAdminCallableError,
+  formatAdminError,
   type CursorToken,
 } from '../../features/admin/adminClient';
 import { formatArabicTimestamp, getLedgerTypeLabel } from '../../features/orders/orderDisplay';
@@ -176,7 +176,7 @@ export function AdminTeamsTab({
         'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر تعديل رصيد الطليعة.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر تعديل رصيد الطليعة.'), 'error');
     } finally {
       setCreditSubmitting(false);
     }
@@ -231,7 +231,7 @@ export function AdminTeamsTab({
       });
       onNotify(`تم إنشاء «${res.name}» بنجاح.`, 'success');
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر إنشاء الطليعة الجديدة.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر إنشاء الطليعة الجديدة.'), 'error');
     } finally {
       setCreatingTeam(false);
     }
@@ -257,7 +257,7 @@ export function AdminTeamsTab({
       });
       onNotify(`تم توليد كود جديد للطليعة «${regenTarget.name}».`, 'success');
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر إعادة توليد الكود.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر إعادة توليد الكود.'), 'error');
     } finally {
       setRegenerating(false);
     }
@@ -274,7 +274,7 @@ export function AdminTeamsTab({
         'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر تغيير حالة الطليعة.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر تغيير حالة الطليعة.'), 'error');
     } finally {
       setTogglingTeamId(null);
     }
@@ -302,7 +302,7 @@ export function AdminTeamsTab({
       setRenameTarget(null);
       onNotify('تم تحديث اسم الطليعة.', 'success');
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر تحديث اسم الطليعة.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر تحديث اسم الطليعة.'), 'error');
     } finally {
       setRenaming(false);
     }
@@ -321,7 +321,7 @@ export function AdminTeamsTab({
       setDeleteTarget(null);
     } catch (err) {
       onNotify(
-        formatAdminCallableError(err, 'تعذر حذف الطليعة. تأكد من إلغاء أي طلبات غير مكتملة أولاً.'),
+        formatAdminError(err, 'تعذر حذف الطليعة. تأكد من إلغاء أي طلبات غير مكتملة أولاً.'),
         'error',
       );
     } finally {

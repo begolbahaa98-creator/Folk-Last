@@ -21,7 +21,6 @@ export function LoginPage() {
   const {
     status,
     databaseConfigured,
-    neonProjectId,
     isOffline,
     sessionNotice,
     clearSessionNotice,
@@ -155,15 +154,7 @@ export function LoginPage() {
                   role="status"
                   className="rounded-[var(--radius-md)] border border-[rgba(201,154,62,0.45)] bg-[var(--color-warning-bg)] px-3.5 py-2.5 text-center text-xs leading-relaxed font-medium text-[var(--color-warning)]"
                 >
-                  بانتظار ربط قاعدة بيانات Neon: أضف{' '}
-                  <span dir="ltr" className="font-mono font-bold">
-                    DATABASE_URL
-                  </span>{' '}
-                  للمشروع{' '}
-                  <span dir="ltr" className="font-mono font-bold">
-                    {neonProjectId}
-                  </span>{' '}
-                  من إعدادات الأسرار في المنصة.
+                  قاعدة البيانات غير مربوطة بعد. يرجى التواصل مع المشرف.
                 </div>
               )}
 

@@ -5,11 +5,7 @@ export type ProductCategory = 'ropes' | 'poles' | 'tools' | 'hardware' | 'other'
 export type OrderStatus = 'new' | 'preparing' | 'delivered' | 'cancelled';
 
 export type LedgerEntryType =
-  | 'initial'
-  | 'purchase'
-  | 'mission_reward'
-  | 'refund'
-  | 'manual_adjustment';
+  'initial' | 'purchase' | 'mission_reward' | 'refund' | 'manual_adjustment';
 
 export type StockStatus = 'available' | 'low' | 'out';
 

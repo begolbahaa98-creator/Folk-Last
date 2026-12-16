@@ -51,7 +51,10 @@ export function getTeamCodePepper(): string {
     return cachedFallbackPepper;
   }
 
-  throw new AppError('failed-precondition', 'إعدادات الأمان (TEAM_CODE_PEPPER) غير مكتملة على الخادم.');
+  throw new AppError(
+    'failed-precondition',
+    'إعدادات الأمان (TEAM_CODE_PEPPER) غير مكتملة على الخادم.',
+  );
 }
 
 export function normalizeTeamCode(raw: string): string {
@@ -69,7 +72,8 @@ export function hashTeamCode(normalizedCode: string): string {
 }
 
 export function hashRateLimitKey(rawKey: string): string {
-  const secret = process.env.TEAM_CODE_PEPPER?.trim() || process.env.DATABASE_URL?.trim() || 'rate-limit-local';
+  const secret =
+    process.env.TEAM_CODE_PEPPER?.trim() || process.env.DATABASE_URL?.trim() || 'rate-limit-local';
   return createHmac('sha256', secret)
     .update(`rate-limit:${rawKey}`, 'utf8')
     .digest('hex')

@@ -294,6 +294,8 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
 
+  const isDev = process.env.NODE_ENV !== 'production';
+
   // Security headers via Helmet (CSP, HSTS, X-Frame-Options, etc.)
   app.use(
     helmet({
@@ -303,14 +305,21 @@ export function createApp() {
           baseUri: ["'self'"],
           objectSrc: ["'none'"],
           frameAncestors: ["'none'"],
-          scriptSrc: ["'self'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
+          scriptSrc: isDev ? ["'self'", "'unsafe-inline'", "'unsafe-eval'"] : ["'self'"],
+          styleSrc: isDev
+            ? ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com']
+            : ["'self'", "'unsafe-inline'"],
+          styleSrcElem: isDev
+            ? ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com']
+            : ["'self'", "'unsafe-inline'"],
           imgSrc: ["'self'", 'data:', 'https:'],
-          fontSrc: ["'self'"],
-          connectSrc: ["'self'"],
+          fontSrc: isDev
+            ? ["'self'", 'https://fonts.gstatic.com', 'https://fonts.googleapis.com']
+            : ["'self'"],
+          connectSrc: isDev ? ["'self'", 'ws://localhost:*', 'wss://localhost:*'] : ["'self'"],
         },
       },
-      hsts: { maxAge: 31536000, includeSubDomains: true, preload: true },
+      hsts: isDev ? false : { maxAge: 31536000, includeSubDomains: true, preload: true },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );

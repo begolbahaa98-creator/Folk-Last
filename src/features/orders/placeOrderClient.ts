@@ -1,8 +1,4 @@
-import {
-  apiRequest,
-  extractCallableError,
-  extractCallableErrorDetails,
-} from '../../lib/api';
+import { apiRequest, extractApiError, extractApiErrorDetails } from '../../lib/api';
 import type { OrderItemSnapshot } from '../../types/models';
 
 export interface PlaceOrderPayload {
@@ -76,8 +72,8 @@ function sleep(ms: number): Promise<void> {
 }
 
 export function classifyPlaceOrderError(error: unknown): PlaceOrderOutcome & { ok: false } {
-  const parsed = extractCallableError(error);
-  const details = extractCallableErrorDetails(error);
+  const parsed = extractApiError(error);
+  const details = extractApiErrorDetails(error);
   const reasonCode = typeof details?.reasonCode === 'string' ? details.reasonCode : '';
   const productName = typeof details?.productName === 'string' ? details.productName : undefined;
 
@@ -190,7 +186,7 @@ export async function submitPlaceOrderWithRetry(
       const order = await invoke(payload);
       return { ok: true, order };
     } catch (error) {
-      const parsed = extractCallableError(error);
+      const parsed = extractApiError(error);
 
       if (parsed.code === 'resource-exhausted' || parsed.code === 'too-many-requests') {
         return classifyPlaceOrderError(error);

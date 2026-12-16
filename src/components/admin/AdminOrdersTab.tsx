@@ -3,7 +3,7 @@ import {
   adminCancelOrder,
   adminUpdateOrderStatus,
   fetchAdminOrdersPage,
-  formatAdminCallableError,
+  formatAdminError,
   lookupAdminOrder,
   type CursorToken,
 } from '../../features/admin/adminClient';
@@ -187,7 +187,7 @@ export function AdminOrdersTab({
         'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر تحديث حالة الطلب.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر تحديث حالة الطلب.'), 'error');
     } finally {
       setActionBusyByOrderId((prev) => ({ ...prev, [order.id]: false }));
     }
@@ -216,7 +216,7 @@ export function AdminOrdersTab({
         res.alreadyCancelled ? 'info' : 'success',
       );
     } catch (err) {
-      onNotify(formatAdminCallableError(err, 'تعذر إلغاء الطلب.'), 'error');
+      onNotify(formatAdminError(err, 'تعذر إلغاء الطلب.'), 'error');
     } finally {
       setCancelling(false);
       setActionBusyByOrderId((prev) => ({ ...prev, [target.id]: false }));

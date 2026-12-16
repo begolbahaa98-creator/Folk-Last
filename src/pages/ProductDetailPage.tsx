@@ -1,7 +1,7 @@
 /**
  * Read budget:
- * - First load: 1 Firestore point read for `inventory/{productId}` (+ 0 reads for product if already cached, or 1 point read on deep link).
- * - Per quantity step or add-to-cart: 0 Firestore reads.
+ * - First load: 1 database read for `inventory/{productId}` (+ 0 reads for product if already cached, or 1 point read on deep link).
+ * - Per quantity step or add-to-cart: 0 database reads.
  */
 
 import { useEffect, useRef, useState } from 'react';

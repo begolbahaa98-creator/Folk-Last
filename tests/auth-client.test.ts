@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { extractCallableError, getOrCreateAnonymousDeviceId } from '../src/lib/api';
+import { extractApiError, getOrCreateAnonymousDeviceId } from '../src/lib/api';
 
 describe('Stage 4 client auth helpers & static security invariants', () => {
-  it('parses callable errors including normalized code and lockout retryAfterSeconds', () => {
+  it('parses API errors including normalized code and lockout retryAfterSeconds', () => {
     expect(
-      extractCallableError({
+      extractApiError({
         code: 'functions/resource-exhausted',
         message: 'Too many attempts',
         details: { retryAfterSeconds: 299.2 },
@@ -18,7 +18,7 @@ describe('Stage 4 client auth helpers & static security invariants', () => {
     });
 
     expect(
-      extractCallableError({
+      extractApiError({
         code: 'functions/permission-denied',
         message: 'Denied',
       }),
@@ -28,7 +28,7 @@ describe('Stage 4 client auth helpers & static security invariants', () => {
       retryAfterSeconds: null,
     });
 
-    expect(extractCallableError('unexpected-string')).toEqual({
+    expect(extractApiError('unexpected-string')).toEqual({
       code: 'unknown',
       message: '',
       retryAfterSeconds: null,

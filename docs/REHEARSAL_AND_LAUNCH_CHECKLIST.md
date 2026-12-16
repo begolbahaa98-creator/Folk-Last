@@ -2,13 +2,13 @@
 
 ## 1. إعداد النشر الإنتاجي والميزانية (Neon PostgreSQL + Express + Vercel / Node Host)
 
-> **توافق البنية:** التطبيق يعمل بواجهة React (Vite) وخادم Node/Express موحّد (`server.ts`) متصل بقاعدة بيانات **Neon PostgreSQL** (مشروع `dawn-tree-79096730`، مؤسسة `org-frosty-queen-96544898`). عند استخدام الاستضافة السحابية (مثل Cloud Run / Render / Railway للخادم + Vercel للواجهة إذا فصلت الاستضافة)، تنطبق الضوابط التالية بدلاً من دوال Firebase منفصلة:
+> **توافق البنية:** التطبيق يعمل بواجهة React (Vite) وخادم Node/Express موحّد (`server.ts`) متصل بقاعدة بيانات **Neon PostgreSQL**. عند استخدام الاستضافة السحابية (مثل Cloud Run / Render / Railway للخادم + Vercel للواجهة إذا فصلت الاستضافة)، تنطبق الضوابط التالية:
 
 ### أ. تنبيهات الميزانية والتكلفة (Billing Alerts)
 - **في استضافة الخادم (Google Cloud / Cloud Run / Render / Vercel):**
   - فعّل **Budget & Billing Alert** على المشروع بحد شهري منخفض (مثلاً `$5` و`$10`) مع إشعارات البريد الإلكتروني إلى **`freefir98@gmail.com`** عند 50% و80% و100%.
 - **في لوحة Neon Console:**
-  - افتح `Settings -> Billing` أو `Compute` في مشروع `dawn-tree-79096730`، وتأكد من تفعيل حدود الحوسبة القصوى (Auto-scaling cap) وتنبيهات البريد الإلكتروني لنفاد حصة الشهر المجانية.
+  - افتح `Settings -> Billing` أو `Compute` في مشروعك، وتأكد من تفعيل حدود الحوسبة القصوى (Auto-scaling cap) وتنبيهات البريد الإلكتروني لنفاد حصة الشهر المجانية.
 
 ### ب. منع البطء الأولي (Cold Starts) وضبط التوسّع يوم الفعالية
 - على الخادم الذي يشغّل `server.ts` (ويستضيف مسارات الدخول `/api/auth/team-login` والطلبات `/api/orders` وبث `/api/events`):

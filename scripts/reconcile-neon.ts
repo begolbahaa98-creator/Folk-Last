@@ -38,7 +38,9 @@ export async function reconcileDatabase(db: QueryExecutor): Promise<Reconciliati
       status: string;
       total: number;
       items: Array<{ productId?: string; qty?: number; lineTotal?: number }>;
-    }>('SELECT id, team_id, order_number, status, total, items FROM orders ORDER BY created_at ASC'),
+    }>(
+      'SELECT id, team_id, order_number, status, total, items FROM orders ORDER BY created_at ASC',
+    ),
     db.query<{
       order_id: string;
       purchase_sum: number;
@@ -168,10 +170,7 @@ const isEntrypoint =
 if (isEntrypoint) {
   runCli()
     .catch((err) => {
-      console.error(
-        'Reconciliation failed:',
-        err instanceof Error ? err.message : String(err),
-      );
+      console.error('Reconciliation failed:', err instanceof Error ? err.message : String(err));
       process.exitCode = 1;
     })
     .finally(() => {

@@ -9,7 +9,9 @@ const FORBIDDEN_AUDIT_KEYS = new Set([
   'sessionToken',
 ]);
 
-export function sanitizeAuditDetails(details: Record<string, unknown> | undefined): Record<string, unknown> {
+export function sanitizeAuditDetails(
+  details: Record<string, unknown> | undefined,
+): Record<string, unknown> {
   if (!details) return {};
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(details)) {

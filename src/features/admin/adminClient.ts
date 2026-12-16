@@ -1,4 +1,4 @@
-import { apiRequest, extractCallableError } from '../../lib/api';
+import { apiRequest, extractApiError } from '../../lib/api';
 import type {
   ArkProgressRule,
   AuditLogDoc,
@@ -101,8 +101,8 @@ function buildCursorQuery(limit: number, cursor: CursorToken | null): string {
   return params.toString();
 }
 
-export function formatAdminCallableError(error: unknown, fallback: string): string {
-  const parsed = extractCallableError(error);
+export function formatAdminError(error: unknown, fallback: string): string {
+  const parsed = extractApiError(error);
   if (parsed.code === 'unauthenticated') {
     return 'انتهت جلسة المشرف. يرجى إعادة تسجيل الدخول.';
   }

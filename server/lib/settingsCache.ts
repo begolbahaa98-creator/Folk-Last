@@ -55,7 +55,8 @@ export function mapSettingsRow(row: SettingsRow): CachedSettings {
   const rawRule = row.ark_progress_rule;
   return {
     storeOpen: row.store_open === true,
-    eventName: typeof row.event_name === 'string' && row.event_name ? row.event_name : defaults.eventName,
+    eventName:
+      typeof row.event_name === 'string' && row.event_name ? row.event_name : defaults.eventName,
     handoutPointText:
       typeof row.handout_point_text === 'string' && row.handout_point_text
         ? row.handout_point_text

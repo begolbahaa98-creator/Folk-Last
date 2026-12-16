@@ -32,7 +32,7 @@ export function Layout({ children, headerAction, showDesignNav = false }: Layout
     <div className="relative min-h-dvh w-full">
       <SceneBackground />
 
-      <header className="sticky top-0 z-[var(--z-header)] border-b border-[var(--border-wood-hairline)] bg-[var(--surface-header)] backdrop-blur-md transition-colors duration-300">
+      <header className="sticky top-0 z-[var(--z-header)] border-b border-[var(--border-wood-hairline)] bg-[var(--surface-header)]">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6 lg:px-8">
           <Link
             to={isTeamSession ? '/' : '/design'}
@@ -177,15 +177,17 @@ export function Layout({ children, headerAction, showDesignNav = false }: Layout
                   </span>
                 </motion.button>
 
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<LogoutIcon size={16} />}
-                  onClick={() => void logout()}
-                  aria-label="تسجيل الخروج"
-                >
-                  <span className="hidden sm:inline">خروج</span>
-                </Button>
+                <div className="hidden md:block">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    icon={<LogoutIcon size={16} />}
+                    onClick={() => void logout()}
+                    aria-label="تسجيل الخروج"
+                  >
+                    <span className="hidden sm:inline">خروج</span>
+                  </Button>
+                </div>
               </>
             )}
           </div>
@@ -250,6 +252,13 @@ export function Layout({ children, headerAction, showDesignNav = false }: Layout
                 الترتيب
               </Link>
             )}
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="ms-auto shrink-0 cursor-pointer whitespace-nowrap text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)]"
+            >
+              خروج
+            </button>
           </nav>
         )}
       </header>

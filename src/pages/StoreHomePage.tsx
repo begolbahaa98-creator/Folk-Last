@@ -1,7 +1,7 @@
 /**
  * Read budget:
- * - First load: 1 Firestore read for `settings/global` listener + 0 or 1 catalog query (cached by `catalogVersion`) + 1 bounded `inventory` read.
- * - Per interaction (category click, scroll, quick-add): 0 Firestore reads.
+ * - First load: 1 database read for `settings/global` listener + 0 or 1 catalog query (cached by `catalogVersion`) + 1 bounded `inventory` read.
+ * - Per interaction (category click, scroll, quick-add): 0 database reads.
  */
 
 import { useMemo } from 'react';

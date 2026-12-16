@@ -286,13 +286,14 @@ export function AdminShellPage() {
       </div>
 
       {/* Compact Sticky Organizer Header (no-print) */}
-      <header className="no-print sticky top-0 z-[var(--z-header)] border-b border-[var(--border-wood-hairline)] bg-[var(--surface-header)] backdrop-blur-md">
+      <header className="no-print sticky top-0 z-[var(--z-header)] border-b border-[var(--border-wood-hairline)] bg-[var(--surface-header)]">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
             <ArkIcon size={22} className="shrink-0 text-[var(--color-brass)]" />
             <div className="min-w-0">
               <p className="truncate font-display text-base font-bold text-[var(--text-primary)]">
-                مركز قيادة المنظمين
+                <span className="sm:hidden">مركز القيادة</span>
+                <span className="hidden sm:inline">مركز قيادة المنظمين</span>
               </p>
               {adminEmail && (
                 <p
@@ -305,13 +306,12 @@ export function AdminShellPage() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <Badge
-              tone={settings.storeOpen ? 'success' : 'danger'}
-              className="hidden sm:inline-flex"
-            >
-              {settings.storeOpen ? 'الورشة مفتوحة' : 'الورشة مغلقة'}
-            </Badge>
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <div className="hidden lg:block">
+              <Badge tone={settings.storeOpen ? 'success' : 'danger'}>
+                {settings.storeOpen ? 'الورشة مفتوحة' : 'الورشة مغلقة'}
+              </Badge>
+            </div>
 
             <SkyThemeToggle size="sm" />
 
@@ -319,16 +319,18 @@ export function AdminShellPage() {
               variant="outline"
               size="sm"
               loading={refreshingAll}
+              className="max-lg:w-10 max-lg:px-0"
               icon={<RefreshIcon size={15} />}
               onClick={() => void refreshAllStatic()}
               aria-label="تحديث البيانات"
             >
-              <span className="hidden sm:inline">تحديث</span>
+              <span className="hidden lg:inline">تحديث</span>
             </Button>
 
             <Button
               variant="outline"
               size="sm"
+              className="max-lg:w-10 max-lg:px-0"
               icon={<LogoutIcon size={15} />}
               onClick={() => {
                 setSessionCodesByTeamId({});
@@ -336,7 +338,7 @@ export function AdminShellPage() {
               }}
               aria-label="تسجيل الخروج"
             >
-              <span className="hidden sm:inline">خروج</span>
+              <span className="hidden lg:inline">خروج</span>
             </Button>
           </div>
         </div>
@@ -444,7 +446,7 @@ export function AdminShellPage() {
       {/* Phone-first Thumb Bottom Tab Bar */}
       <nav
         aria-label="التنقل السريع للمنظم"
-        className="no-print fixed inset-x-0 bottom-0 z-[var(--z-header)] grid h-16 grid-cols-5 border-t border-[var(--border-wood-hairline)] bg-[var(--surface-header)] backdrop-blur-md md:hidden"
+        className="no-print fixed inset-x-0 bottom-0 z-[var(--z-header)] grid h-16 grid-cols-5 border-t border-[var(--border-wood-hairline)] bg-[var(--surface-header)] md:hidden"
       >
         {TABS.map((tab) => {
           const active = activeTab === tab.key;

@@ -7,11 +7,6 @@ import { AppError } from './errors.ts';
 
 import { logError } from './lib/logger.ts';
 
-export const NEON_TARGET = {
-  projectId: 'dawn-tree-79096730',
-  orgId: 'org-frosty-queen-96544898',
-} as const;
-
 export interface QueryExecutor {
   query<T extends QueryResultRow = QueryResultRow>(
     text: string,

@@ -4,15 +4,14 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 export type ArkTheme = 'light' | 'dark';
 
 const THEME_STORAGE_KEY = 'al-rally-theme';
-const THEME_TRANSITION_MS = 520;
 
 interface ThemeContextValue {
   theme: ArkTheme;
@@ -36,60 +35,71 @@ function readInitialTheme(): ArkTheme {
   return 'light';
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+/**
+ * True when the day/night switch is done as ONE GPU cross-fade of two page snapshots
+ * (View Transitions API). Animating colors on every element was too heavy for phones.
+ * Browsers without support, or users who prefer reduced motion, get an instant switch.
+ */
+export function canUseThemeViewTransition(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    typeof document.startViewTransition === 'function' &&
+    !prefersReducedMotion()
+  );
+}
+
+function applyThemeToDom(theme: ArkTheme) {
+  const root = document.documentElement;
+  root.classList.toggle('dark', theme === 'dark');
+  root.dataset.theme = theme === 'dark' ? 'night' : 'day';
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<ArkTheme>(readInitialTheme);
-  const transitionTimerRef = useRef<number | null>(null);
-
-  const triggerThemeTransition = useCallback(() => {
-    if (typeof document === 'undefined') return;
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) return;
-
-    const root = document.documentElement;
-    root.classList.add('theme-transitioning');
-    if (transitionTimerRef.current !== null) {
-      window.clearTimeout(transitionTimerRef.current);
-    }
-    transitionTimerRef.current = window.setTimeout(() => {
-      root.classList.remove('theme-transitioning');
-      transitionTimerRef.current = null;
-    }, THEME_TRANSITION_MS);
-  }, []);
 
   useEffect(() => {
-    return () => {
-      if (transitionTimerRef.current !== null) {
-        window.clearTimeout(transitionTimerRef.current);
-      }
-      document.documentElement.classList.remove('theme-transitioning');
-    };
-  }, []);
-
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('dark', theme === 'dark');
-    root.dataset.theme = theme === 'dark' ? 'night' : 'day';
-    try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage write errors
-    }
+    applyThemeToDom(theme);
   }, [theme]);
 
-  const setTheme = useCallback(
-    (nextTheme: ArkTheme) => {
-      triggerThemeTransition();
-      setThemeState(nextTheme);
-    },
-    [triggerThemeTransition],
-  );
+  const switchTheme = useCallback((next: ArkTheme) => {
+    if (!canUseThemeViewTransition()) {
+      applyThemeToDom(next);
+      setThemeState(next);
+      return;
+    }
+
+    const root = document.documentElement;
+    root.dataset.themeSwitching = 'true';
+    // Rendering is paused while this callback runs, so it must stay synchronous
+    // (awaiting requestAnimationFrame here would freeze the page until the 4s timeout).
+    const transition = document.startViewTransition(() => {
+      applyThemeToDom(next);
+      flushSync(() => setThemeState(next));
+    });
+    const clear = () => {
+      delete root.dataset.themeSwitching;
+    };
+    transition.finished.then(clear, clear);
+  }, []);
+
+  const setTheme = useCallback((nextTheme: ArkTheme) => switchTheme(nextTheme), [switchTheme]);
 
   const toggleTheme = useCallback(() => {
-    triggerThemeTransition();
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  }, [triggerThemeTransition]);
+    switchTheme(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
+  }, [switchTheme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

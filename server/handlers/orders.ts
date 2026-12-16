@@ -5,12 +5,7 @@ import type { QueryExecutor } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { generateOrderNumber } from '../lib/codes.ts';
 import { getCachedSettings } from '../lib/settingsCache.ts';
-import {
-  PlaceOrderSchema,
-  parseInput,
-  requireTeam,
-  type SessionActor,
-} from '../lib/validators.ts';
+import { PlaceOrderSchema, parseInput, requireTeam, type SessionActor } from '../lib/validators.ts';
 
 export interface OrderItemSnapshotResult {
   productId: string;
@@ -71,9 +66,7 @@ export async function handlePlaceOrder(
   }
 
   const orderId = `${teamId}_${input.idempotencyKey}`;
-  const runTx =
-    deps.runTransaction ??
-    defaultTxRunner(deps.db as Pool);
+  const runTx = deps.runTransaction ?? defaultTxRunner(deps.db as Pool);
 
   return runTx(async (tx) => {
     const teamRes = await tx.query<{
@@ -126,9 +119,7 @@ export async function handlePlaceOrder(
         total: Number(existing.total ?? 0),
         status: existing.status || 'new',
         newBalance: currentBalance,
-        createdAtMs: existing.created_at
-          ? new Date(existing.created_at).getTime()
-          : nowProvider(),
+        createdAtMs: existing.created_at ? new Date(existing.created_at).getTime() : nowProvider(),
         replayed: true,
       };
     }
@@ -195,7 +186,10 @@ export async function handlePlaceOrder(
         !Number.isInteger(product.max_per_order) ||
         product.max_per_order <= 0
       ) {
-        throw new AppError('failed-precondition', `بيانات التسعير غير صالحة للصنف: ${product.name}`);
+        throw new AppError(
+          'failed-precondition',
+          `بيانات التسعير غير صالحة للصنف: ${product.name}`,
+        );
       }
 
       if (requested.qty > product.max_per_order) {
@@ -212,7 +206,11 @@ export async function handlePlaceOrder(
       }
 
       const currentStock = stockById.get(requested.productId);
-      if (typeof currentStock !== 'number' || !Number.isInteger(currentStock) || currentStock < requested.qty) {
+      if (
+        typeof currentStock !== 'number' ||
+        !Number.isInteger(currentStock) ||
+        currentStock < requested.qty
+      ) {
         throw new AppError(
           'failed-precondition',
           `الكمية المتوفرة غير كافية للصنف: ${product.name}`,
@@ -275,10 +273,11 @@ export async function handlePlaceOrder(
     const nextPurchases = Math.max(0, Number(teamRow.purchases_completed ?? 0)) + 1;
 
     for (const inv of inventoryUpdates) {
-      await tx.query(
-        'UPDATE inventory SET stock = $1, updated_at = $2 WHERE product_id = $3',
-        [inv.nextStock, nowDate, inv.productId],
-      );
+      await tx.query('UPDATE inventory SET stock = $1, updated_at = $2 WHERE product_id = $3', [
+        inv.nextStock,
+        nowDate,
+        inv.productId,
+      ]);
     }
 
     await tx.query(

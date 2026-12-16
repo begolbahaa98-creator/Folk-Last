@@ -117,7 +117,7 @@ export function getOrCreateAnonymousDeviceId(): string {
   }
 }
 
-export function extractCallableError(error: unknown): {
+export function extractApiError(error: unknown): {
   code: string;
   message: string;
   retryAfterSeconds: number | null;
@@ -156,7 +156,7 @@ export function extractCallableError(error: unknown): {
   };
 }
 
-export function extractCallableErrorDetails(error: unknown): Record<string, unknown> | null {
+export function extractApiErrorDetails(error: unknown): Record<string, unknown> | null {
   if (typeof error === 'object' && error !== null) {
     const details = (error as { details?: unknown }).details;
     if (typeof details === 'object' && details !== null) {
@@ -318,4 +318,3 @@ export function resetSseManagerForTests(): void {
   sseManager.openCount = 0;
   sseManager.closeCount = 0;
 }
-
