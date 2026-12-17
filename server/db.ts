@@ -79,8 +79,29 @@ export async function ensureSchemaAndSeed(targetPool?: Pool): Promise<Pool> {
   const activePool = targetPool ?? getPool();
   if (!schemaReadyPromise) {
     schemaReadyPromise = (async () => {
+      // Use __dirname for absolute path inside the Vercel function environment
+      // On Vercel, the file is usually at /var/task/sql/schema.sql
+      // In local Node, it resolves relative to this file's compiled location
       const schemaPath = path.resolve(process.cwd(), 'sql', 'schema.sql');
-      const ddl = fs.readFileSync(schemaPath, 'utf8');
+
+      let ddl: string;
+      try {
+        ddl = fs.readFileSync(schemaPath, 'utf8');
+      } catch (err) {
+        // Fallback for different Vercel structure if process.cwd() fails
+        const fallbackPath = path.join(process.cwd(), 'api', 'sql', 'schema.sql');
+        try {
+          ddl = fs.readFileSync(fallbackPath, 'utf8');
+        } catch (err2) {
+          logError('database_schema_load_failed', {
+            path: schemaPath,
+            fallback: fallbackPath,
+            cwd: process.cwd()
+          });
+          throw new AppError('internal', 'تعذر تحميل ملف قواعد البيانات (schema.sql). تأكد من وجوده في المجلد الصحيح.');
+        }
+      }
+
       const client = await activePool.connect();
       try {
         await client.query(ddl);
