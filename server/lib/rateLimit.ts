@@ -4,9 +4,9 @@ import {
   LOGIN_MAX_FAILURES_PER_IP,
   LOGIN_MIN_DURATION_MS,
   LOGIN_WINDOW_MS,
-} from '../constants.ts';
-import type { QueryExecutor } from '../db.ts';
-import { hashRateLimitKey } from './codes.ts';
+} from '../constants.js';
+import type { QueryExecutor } from '../db.js';
+import { hashRateLimitKey } from './codes.js';
 
 interface MemoryBucket {
   failures: number[];

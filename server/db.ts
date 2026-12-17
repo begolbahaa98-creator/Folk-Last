@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Pool, type PoolClient, type QueryResultRow } from 'pg';
-import { SEED_PRODUCTS_DATA, SEED_SETTINGS_DATA } from '../src/data/seedCatalog.ts';
-import { SETTINGS_ROW_ID } from './constants.ts';
-import { AppError } from './errors.ts';
+import { SEED_PRODUCTS_DATA, SEED_SETTINGS_DATA } from '../src/data/seedCatalog.js';
+import { SETTINGS_ROW_ID } from './constants.js';
+import { AppError } from './errors.js';
 
-import { logError } from './lib/logger.ts';
+import { logError } from './lib/logger.js';
 
 export interface QueryExecutor {
   query<T extends QueryResultRow = QueryResultRow>(

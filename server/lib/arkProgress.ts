@@ -1,5 +1,5 @@
-import { ARK_TOTAL_LAYERS } from '../constants.ts';
-import type { CachedSettings } from './settingsCache.ts';
+import { ARK_TOTAL_LAYERS } from '../constants.js';
+import type { CachedSettings } from './settingsCache.js';
 
 export function computeArkLevel(
   missionsCompleted: number,

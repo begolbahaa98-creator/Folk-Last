@@ -1,6 +1,6 @@
-import type { QueryExecutor } from '../db.ts';
-import { AppError } from '../errors.ts';
-import type { SessionActor } from './validators.ts';
+import type { QueryExecutor } from '../db.js';
+import { AppError } from '../errors.js';
+import type { SessionActor } from './validators.js';
 
 const TEAM_STATUS_CACHE_TTL_MS = 15_000;
 const MAX_CACHE_SIZE = 500;

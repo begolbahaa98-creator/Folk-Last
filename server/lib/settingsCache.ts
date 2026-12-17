@@ -4,8 +4,8 @@ import {
   DEFAULT_HANDOUT_POINT_TEXT,
   SETTINGS_CACHE_TTL_MS,
   SETTINGS_ROW_ID,
-} from '../constants.ts';
-import type { QueryExecutor } from '../db.ts';
+} from '../constants.js';
+import type { QueryExecutor } from '../db.js';
 
 export interface CachedSettings {
   storeOpen: boolean;

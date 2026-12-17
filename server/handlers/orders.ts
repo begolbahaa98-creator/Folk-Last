@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { ORDER_COOLDOWN_MS } from '../constants.ts';
-import type { QueryExecutor } from '../db.ts';
-import { AppError } from '../errors.ts';
-import { generateOrderNumber } from '../lib/codes.ts';
-import { getCachedSettings } from '../lib/settingsCache.ts';
-import { PlaceOrderSchema, parseInput, requireTeam, type SessionActor } from '../lib/validators.ts';
+import { ORDER_COOLDOWN_MS } from '../constants.js';
+import type { QueryExecutor } from '../db.js';
+import { AppError } from '../errors.js';
+import { generateOrderNumber } from '../lib/codes.js';
+import { getCachedSettings } from '../lib/settingsCache.js';
+import { PlaceOrderSchema, parseInput, requireTeam, type SessionActor } from '../lib/validators.js';
 
 export interface OrderItemSnapshotResult {
   productId: string;

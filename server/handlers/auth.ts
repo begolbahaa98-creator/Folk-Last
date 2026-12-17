@@ -1,23 +1,23 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
-import { LOGIN_MIN_DURATION_MS } from '../constants.ts';
-import type { QueryExecutor } from '../db.ts';
-import { AppError } from '../errors.ts';
-import { sanitizeAuditDetails } from '../lib/audit.ts';
-import { hashTeamCode, normalizeTeamCode } from '../lib/codes.ts';
+import { LOGIN_MIN_DURATION_MS } from '../constants.js';
+import type { QueryExecutor } from '../db.js';
+import { AppError } from '../errors.js';
+import { sanitizeAuditDetails } from '../lib/audit.js';
+import { hashTeamCode, normalizeTeamCode } from '../lib/codes.js';
 import {
   checkLoginRateLimit,
   clearInMemoryLoginFailures,
   ensureMinDuration,
   recordLoginFailure,
-} from '../lib/rateLimit.ts';
-import { hashPassword, signSessionToken, verifyPassword } from '../lib/session.ts';
+} from '../lib/rateLimit.js';
+import { hashPassword, signSessionToken, verifyPassword } from '../lib/session.js';
 import {
   AdminCredentialsSchema,
   AdminLoginSchema,
   LoginWithTeamCodeSchema,
   parseInput,
-} from '../lib/validators.ts';
+} from '../lib/validators.js';
 
 const GENERIC_LOGIN_ERROR_MESSAGE = 'رمز الفريق غير صحيح أو غير مفعل.';
 const LOCKOUT_ERROR_MESSAGE =
