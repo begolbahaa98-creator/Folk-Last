@@ -138,7 +138,10 @@ export async function handleAdminBootstrap(
   rawData: unknown,
   db: Pool,
 ): Promise<{ sessionToken: string; email: string }> {
-  if (process.env.NODE_ENV === 'production') {
+  // Allow bootstrap on Vercel (VERCEL=1) but block in other production environments
+  // Vercel sets VERCEL=1, so we allow bootstrap there for initial admin setup
+  const isVercel = process.env.VERCEL === '1';
+  if (process.env.NODE_ENV === 'production' && !isVercel) {
     throw new AppError('failed-precondition', 'التسجيل الذاتي (bootstrap) معطل في بيئة الإنتاج.');
   }
   if (process.env.ADMIN_PASSWORD?.trim()) {

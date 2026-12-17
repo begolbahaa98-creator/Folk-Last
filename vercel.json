@@ -1,4 +1,10 @@
 {
+  "functions": {
+    "server.ts": {
+      "maxDuration": 30,
+      "includeFiles": "sql/**"
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/).*)",
