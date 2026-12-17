@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { AppError } from '../errors.ts';
+import { AppError } from '../errors.js';
 
 export const DocIdSchema = z
   .string()

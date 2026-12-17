@@ -1,5 +1,5 @@
 import { createHmac, randomInt } from 'node:crypto';
-import { AppError } from '../errors.ts';
+import { AppError } from '../errors.js';
 
 // Unambiguous Crockford-like alphabet excluding 0, O, 1, I, L
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';

@@ -1,16 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { SETTINGS_ROW_ID } from '../constants.ts';
-import type { QueryExecutor } from '../db.ts';
-import { AppError } from '../errors.ts';
-import { sanitizeAuditDetails } from '../lib/audit.ts';
-import { generateTeamCode, hashTeamCode, normalizeTeamCode } from '../lib/codes.ts';
+import { SETTINGS_ROW_ID } from '../constants.js';
+import type { QueryExecutor } from '../db.js';
+import { AppError } from '../errors.js';
+import { sanitizeAuditDetails } from '../lib/audit.js';
+import { generateTeamCode, hashTeamCode, normalizeTeamCode } from '../lib/codes.js';
 import {
   getDefaultSettings,
   invalidateSettingsCache,
   mapSettingsRow,
-} from '../lib/settingsCache.ts';
-import { invalidateTeamStatusCache } from '../lib/teamStatusCache.ts';
+} from '../lib/settingsCache.js';
+import { invalidateTeamStatusCache } from '../lib/teamStatusCache.js';
 import {
   AdjustCreditSchema,
   BulkImportProductsSchema,
@@ -27,8 +27,8 @@ import {
   parseInput,
   requireAdmin,
   type SessionActor,
-} from '../lib/validators.ts';
-import type { TransactionRunner } from './orders.ts';
+} from '../lib/validators.js';
+import type { TransactionRunner } from './orders.js';
 
 function defaultTxRunner(pool: Pool): TransactionRunner {
   return async <T>(fn: (tx: QueryExecutor) => Promise<T>): Promise<T> => {

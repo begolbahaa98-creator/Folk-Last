@@ -4,8 +4,8 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
-import { closePool, ensureSchemaAndSeed, isDatabaseConfigured } from './server/db.ts';
-import { AppError } from './server/errors.ts';
+import { closePool, ensureSchemaAndSeed, isDatabaseConfigured } from './server/db.js';
+import { AppError } from './server/errors.js';
 import {
   handleAdjustCredit,
   handleBulkImportProducts,
@@ -19,42 +19,42 @@ import {
   handleUpdateOrderStatus,
   handleUpdateTeamName,
   handleUpsertProduct,
-} from './server/handlers/admin.ts';
+} from './server/handlers/admin.js';
 import {
   handleAdminBootstrap,
   handleAdminLogin,
   handleAdminStatus,
   handleLoginWithTeamCode,
-} from './server/handlers/auth.ts';
-import { handlePlaceOrder } from './server/handlers/orders.ts';
-import { computeArkLevel } from './server/lib/arkProgress.ts';
+} from './server/handlers/auth.js';
+import { handlePlaceOrder } from './server/handlers/orders.js';
+import { computeArkLevel } from './server/lib/arkProgress.js';
 import {
   getMonitoringSnapshot,
   logError,
   logInfo,
   recordMonitoringError,
   recordRequestOutcome,
-} from './server/lib/logger.ts';
+} from './server/lib/logger.js';
 import {
   broadcastRealtimeEvent,
   disconnectTeamSseClients,
   getSseClientCount,
   registerSseClient,
-} from './server/lib/realtime.ts';
+} from './server/lib/realtime.js';
 import {
   clearSessionCookie,
   extractSessionFromRequest,
   isMutationCsrfSafe,
   setSessionCookie,
-} from './server/lib/session.ts';
-import { getCachedSettings } from './server/lib/settingsCache.ts';
-import { assertTeamActorActive } from './server/lib/teamStatusCache.ts';
+} from './server/lib/session.js';
+import { getCachedSettings } from './server/lib/settingsCache.js';
+import { assertTeamActorActive } from './server/lib/teamStatusCache.js';
 import {
   DocIdSchema,
   requireAdmin,
   requireTeam,
   type SessionActor,
-} from './server/lib/validators.ts';
+} from './server/lib/validators.js';
 import { z } from 'zod';
 
 interface RequestWithAuth extends Request {

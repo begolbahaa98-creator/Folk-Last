@@ -1,4 +1,4 @@
-import { createApp } from '../server.ts';
+import { createApp } from '../server.js';
 
 /**
  * Vercel serverless entry point.

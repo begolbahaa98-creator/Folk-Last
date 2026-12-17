@@ -1,8 +1,8 @@
 import { createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Request, Response } from 'express';
-import { AppError } from '../errors.ts';
-import type { SessionActor } from './validators.ts';
+import { AppError } from '../errors.js';
+import type { SessionActor } from './validators.js';
 
 const scrypt = promisify(scryptCb);
 
