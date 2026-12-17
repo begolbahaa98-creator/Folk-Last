@@ -1,11 +1,15 @@
 {
   "functions": {
-    "server.ts": {
+    "api/index.ts": {
       "maxDuration": 30,
       "includeFiles": "sql/**"
     }
   },
   "rewrites": [
+    {
+      "source": "/api/(.*)",
+      "destination": "/api"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
